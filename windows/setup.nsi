@@ -1,6 +1,7 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
+!include FileFunc.nsh
 Name "Weazel Studio"
 OutFile "out\Weazel-Studio-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Weazel Studio"
@@ -25,9 +26,23 @@ Section
   ; ferme une ancienne version ouverte avant de la remplacer
   nsExec::Exec 'taskkill /IM "Weazel Studio.exe"'
   Pop $0
-  ${If} $0 == 0
-    Sleep 1500
-  ${EndIf}
+  ; attend que l'app soit vraiment fermee (20 s au plus) avant de remplacer ses fichiers
+  ${For} $1 1 40
+    ${IfNot} ${FileExists} "$INSTDIR\Weazel Studio.exe"
+      ${Break}
+    ${EndIf}
+    ClearErrors
+    FileOpen $2 "$INSTDIR\Weazel Studio.exe" a
+    ${IfNot} ${Errors}
+      FileClose $2
+      ${Break}
+    ${EndIf}
+    ${If} $1 == 20
+      nsExec::Exec 'taskkill /F /IM "Weazel Studio.exe"'
+      Pop $0
+    ${EndIf}
+    Sleep 500
+  ${Next}
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\resources"
   File /r "out\app\*.*"
@@ -40,6 +55,13 @@ Section
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
+  ; mise a jour automatique : rouvre l'app
+  ${GetParameters} $3
+  ClearErrors
+  ${GetOptions} $3 "/RELANCE" $4
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\Weazel Studio.exe"'
+  ${EndIf}
 SectionEnd
 Section "Uninstall"
   ; les articles restent dans %APPDATA%\Weazel Studio

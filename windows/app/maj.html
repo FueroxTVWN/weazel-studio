@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
+<title>Weazel Studio</title>
+<style>body{margin:0;height:100vh;box-sizing:border-box;padding:26px 28px 20px;background:#201d1d;color:#faf3e8;font:15px/1.4 "Segoe UI",sans-serif;display:flex;flex-direction:column;-webkit-app-region:drag;user-select:none}
+h1{display:flex;align-items:center;gap:12px;font-size:19px;margin:0 0 16px}img{width:40px}#b{height:10px;border-radius:5px;background:#3a3434;overflow:hidden}#b i{display:block;height:100%;width:0;background:#e0322c;transition:width .2s}
+p{margin:10px 0 0;color:#c9bfb3}a{-webkit-app-region:no-drag;margin-top:auto;align-self:flex-end;color:#faf3e8;padding:4px 2px}</style>
+<h1><img src="icon.png" alt=""><span id="t">Mise à jour</span></h1><div id="b"><i></i></div><p id="m">Téléchargement…</p><a id="x" href="#plus-tard">Plus tard</a>
+<script>function maj(d){document.getElementById('t').textContent='Mise à jour '+d.version;document.querySelector('#b i').style.width=d.p+'%';document.getElementById('m').textContent=d.fin?'Installation… l’app va se rouvrir toute seule.':'Téléchargement : '+d.p+' %';document.getElementById('x').hidden=!!d.fin;if(d.fin)document.getElementById('x').style.display='none'}</script></html>

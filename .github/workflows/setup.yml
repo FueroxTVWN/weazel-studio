@@ -1,7 +1,7 @@
 name: Fabriquer le setup Windows
 on:
   push:
-    branches: [main]
+    branches: [main, 'essai/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,12 @@ jobs:
           npm install --no-save --silent playwright-core@1.66.1
           node essai.mjs "$env:LOCALAPPDATA\Programs\Weazel Studio\Weazel Studio.exe"
           exit $LASTEXITCODE
+      - name: Mise à jour automatique
+        working-directory: windows
+        shell: pwsh
+        run: |
+          node essai-maj.mjs ../setup/Weazel-Studio-Setup.exe
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: captures, path: windows/essai-*.png}
@@ -49,6 +55,7 @@ jobs:
           Start-Sleep 8
           if (Test-Path "$env:LOCALAPPDATA\Programs\Weazel Studio\Weazel Studio.exe") { throw "Désinstallation incomplète" }
   publier:
+    if: github.ref == 'refs/heads/main'
     needs: essayer
     runs-on: ubuntu-latest
     permissions:

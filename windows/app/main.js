@@ -1,6 +1,6 @@
 // Weazel Studio pour Windows : ouvre l'interface de web/ et garde tout sur ce PC.
 const {app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell} = require('electron');
-const path = require('path'), fs = require('fs/promises'), {pathToFileURL} = require('url'), crypto = require('crypto');
+const path = require('path'), fs = require('fs/promises'), {pathToFileURL} = require('url'), crypto = require('crypto'), update = require('./maj.js');
 
 app.setName('Weazel Studio');
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -97,8 +97,12 @@ function open() {
     if (t.length) Menu.buildFromTemplate(t).popup({window: win});
   });
   win.webContents.session.setPermissionRequestHandler((w, p, cb) => cb(p === 'clipboard-sanitized-write'));
+  win.on('page-title-updated', e => e.preventDefault()); win.setTitle('Weazel Studio ' + app.getVersion());
   win.loadURL('app://studio/');
 }
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('window-all-closed', () => app.quit());
-app.whenReady().then(() => { Menu.setApplicationMenu(null); protocol.handle('app', serve); open(); try { win.webContents.session.setSpellCheckerLanguages(['fr']); } catch {} });
+let starting = true; app.on('window-all-closed', () => { if (!starting) app.quit(); });
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null); protocol.handle('app', serve);
+  if (await update()) return app.exit(0);            // la nouvelle version s'installe et rouvre l'app
+  open(); update.close(); starting = false; try { win.webContents.session.setSpellCheckerLanguages(['fr']); } catch {} });

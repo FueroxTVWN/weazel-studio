@@ -8,7 +8,7 @@ Articles, communiqués de presse et annonces Weazel News pour un serveur GTA RP.
 2. L'application n'est pas signée, Windows peut afficher un avertissement : clique sur « Informations complémentaires », puis « Exécuter quand même ».
 3. Weazel Studio s'ouvre et son icône est ajoutée au bureau.
 
-Les articles restent sur ton PC. Pour mettre à jour, relance le dernier fichier : tes articles sont conservés.
+Les articles restent sur ton PC. L'application cherche une nouvelle version à chaque lancement et l'installe toute seule.
 
 Projet de fan, sans lien avec Rockstar Games.
 
