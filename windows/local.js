@@ -14,17 +14,18 @@ const downloads = {save: async ({filename, data}) => { if (!await S.exportPng(fi
 const SAY = {refusee: 'Clé API refusée. Vérifie-la dans « Réglages IA ».', credit: 'Plus de crédit sur ce compte API. Recharge-le ou utilise le copier-coller.', limite: 'Trop de demandes d’un coup. Réessaie dans une minute.', reseau: 'Pas de connexion à internet.', service: 'Claude ne répond pas pour le moment. Réessaie.'};
 const parse = t => { const a = t.indexOf('{'), z = t.lastIndexOf('}'); try { return JSON.parse(t.slice(a, z + 1)); } catch { throw {code: 'invalid_json'}; } };
 let manual = null, skip = false;                     // skip : garder le résultat sans nouvel aller-retour
-async function json(prompt, {signal} = {}) {
+const live = new Map(); S.onFlux?.((id, texte) => live.get(id)?.({text: texte}));
+async function json(prompt, {signal, onText} = {}) {
   const first = !prompt.includes('Ta composition actuelle'); if (first) skip = false; if (skip) return {};
   if (await S.hasKey()) {
     const id = crypto.randomUUID(), stop = () => S.stop(id); signal?.addEventListener('abort', stop);
-    const r = await S.ask(id, prompt); signal?.removeEventListener('abort', stop);
+    if (onText) live.set(id, onText); const r = await S.ask(id, prompt); live.delete(id); signal?.removeEventListener('abort', stop);
     if (signal?.aborted || r.erreur === 'arret') throw {code: 'cancelled'}; if (r.erreur) throw {code: r.erreur, say: SAY[r.erreur]};
     return parse(r.texte);
   }
   return new Promise((ok, no) => { manual = {prompt, first, ok, no}; signal?.addEventListener('abort', () => finish(() => no({code: 'cancelled'})), {once: true}); show(); });
 }
-const sample = async () => ({text: ''}); sample.json = json;
+const sample = async () => ({text: ''}); sample.json = json; sample.patient = async () => !await S.hasKey();   // en copier-coller, on prend le temps qu'il faut
 
 const dlg = document.createElement('dialog'); dlg.id = 'ia'; dlg.innerHTML = `<form method="dialog"><h2>Réglages IA</h2>
 <section id="ia-main"><h3>Sans clé, gratuit</h3><p id="ia-how">Claude prépare le texte sur son site, tu fais l’aller-retour.</p>
@@ -48,7 +49,7 @@ $('ia-x').onclick = leave; $('ia-key').addEventListener('keydown', e => { if (e.
 dlg.addEventListener('paste', e => e.stopPropagation());
 $('ia-copy').onclick = async () => { try { await navigator.clipboard.writeText(manual.prompt); say('Demande copiée.'); } catch { say('La copie a échoué. Réessaie.'); } };
 $('ia-go').onclick = () => S.link('claude'); $('ia-get').onclick = () => S.link('cles');
-$('ia-use').onclick = () => { const m = manual; let r; try { r = parse($('ia-back').value); if (!r.p1 && !r.p2 && !r.p3) throw 0; } catch { return say('Cette réponse n’est pas complète. Copie tout le message de Claude, accolades comprises.'); } finish(() => m.ok(r)); };
+$('ia-use').onclick = () => { const m = manual; let r; try { r = parse($('ia-back').value); if (!Array.isArray(r.versions) || !r.versions.length) throw 0; } catch { return say('Cette réponse n’est pas complète. Copie tout le message de Claude, accolades comprises.'); } finish(() => m.ok(r)); };
 $('ia-keep').onclick = () => { const m = manual; skip = true; finish(() => m.ok({})); };
 $('ia-save').onclick = async () => { const k = $('ia-key').value.trim(); if (!/^sk-ant-/.test(k)) return say('Une clé API commence par sk-ant-.'); await S.setKey(k); if (manual) { const m = manual; finish(() => json(m.prompt).then(m.ok, m.no)); } else show(); };
 $('ia-del').onclick = async () => { await S.setKey(''); show(); };

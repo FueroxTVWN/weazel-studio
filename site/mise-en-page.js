@@ -3,7 +3,7 @@
 const PAGE = (() => {
   const W = 2480, H = 3508, PH = 1097;            // page, hauteur de la photo
   const X = 143.6, XT = 137, R = 2335.6;          // marge texte, marge titre, bord droit
-  const COL = 2184;                               // largeur d'une ligne de texte
+  const COL = 2184, JUST = R - X;                 // longueur maximale avant de couper, largeur justifiée (jusqu'au bord du filet)
   const LH = 82.25, GAP = 43.9, MAXB = 3182;      // interligne, espace entre paragraphes, dernière ligne possible
   const C = {bg:'#faf3e8', ink:'#201d1d', red:'#cc201b', kick:'#e91a16', soft:'#59534e', rule:'#c8beb3', ghost:'#b9aea1'};
   // Sur Mac : Helvetica Neue. Ailleurs (Windows) : « Weazel Sans », police libre au dessin très proche, fournie avec l'app
@@ -86,7 +86,7 @@ const PAGE = (() => {
       if (n++) y += GAP;
       const lines = wrap(t, S.body, COL);
       if (has) { L.count[i] = lines.length; L.fill[i] = lines[lines.length - 1].w / COL; }
-      lines.forEach(l => { l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; l.over = y > MAXB; if (l.over && has) L.over++; y += LH; });
+      lines.forEach((l, j) => { l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; const sp = l.t.split(' ').length - 1; if (sp && j < lines.length - 1) { l.gap = (JUST - l.w) / sp; l.w = JUST; } l.over = y > MAXB; if (l.over && has) L.over++; y += LH; });
       add('p' + i, lines, S.body, has ? C.ink : C.ghost);
     });
     L.cap = Math.floor((MAXB - y0 - 2 * GAP) / LH + 1e-6) + 1;       // lignes disponibles avec 3 paragraphes
@@ -119,7 +119,7 @@ const PAGE = (() => {
       set(c, b.st);
       for (const l of b.lines) {
         const base = l.over && ghost ? C.kick : b.color, cuts = (b.red || []).map(([s, e]) => [Math.max(s, l.s) - l.s, Math.min(e, l.e) - l.s]).filter(([i, j]) => j > i);
-        if (!cuts.length) { c.fillStyle = base; c.fillText(l.t, l.x, l.y); continue; }
+        if (!cuts.length) { c.fillStyle = base; l.gap ? spread(c, b, l, px) : c.fillText(l.t, l.x, l.y); continue; }
         // Passages en couleur : la ligne entière est dessinée à travers des fenêtres, l'espacement ne bouge pas
         const at = i => i <= 0 ? -50 : i >= l.t.length ? W : l.x + width(l.t.slice(0, i), b.st);
         const part = (i, j, col) => { if (j <= i) return; const x = at(i); c.save(); c.beginPath(); c.rect(x, l.y - 2 * b.st[1], at(j) - x, 3 * b.st[1]); c.clip(); set(c, b.st); c.fillStyle = col; c.fillText(l.t, l.x, l.y); c.restore(); };
@@ -132,7 +132,9 @@ const PAGE = (() => {
   }
 
   // Position d'un caractère sur la page, et caractère sous un point
-  const px = (b, l, n) => l.x + width(l.t.slice(0, n), b.st);
+  const px = (b, l, n) => l.x + width(l.t.slice(0, n), b.st) + (l.gap ? l.gap * (l.t.slice(0, n).split(' ').length - 1) : 0);
+  // Dessine une ligne justifiée mot par mot, avec des espaces élargis
+  function spread(c, b, l, px, i = 0) { while (i < l.t.length) { let j = l.t.indexOf(' ', i); if (j < 0) j = l.t.length; if (j > i) { const x = px(b, l, i); set(c, b.st); c.fillText(l.t.slice(i, j), x, l.y); } i = j + 1; } }
   const atWith = px => (b, i) => { i += b.off; let l = b.lines[0]; for (const q of b.lines) if (i >= q.s) l = q; return {l, x: px(b, l, Math.min(i - l.s, l.t.length))}; };
   const hitWith = px => (b, x, y) => {
     let l = b.lines[0]; for (const q of b.lines) if (y > q.y - b.st[1] * .95) l = q;
@@ -143,5 +145,5 @@ const PAGE = (() => {
   const box = b => { const f = b.lines[0], z = b.lines[b.lines.length - 1], s = b.st[1]; return {x: f.x, y: f.y - s * .9, w: Math.max(...b.lines.map(l => l.w)), h: z.y - f.y + s * 1.15}; };
   const hasFont = () => { m.letterSpacing = '0px'; m.font = '400 100px "Helvetica Neue",monospace'; const a = m.measureText('iiiWWW').width; m.font = '400 100px monospace'; return a !== m.measureText('iiiWWW').width; };
   const ready = hasFont() ? Promise.resolve() : Promise.all(['400', '700'].map(w => document.fonts.load(w + ' 20px "Weazel Sans"', 'Aé'))).catch(() => {});
-  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], ready, set, px, atWith, hitWith, layout, paint, wrap, bodyLines, width, typo, at, hit, box, hasFont, dateFr};
+  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, bodyLines, width, typo, at, hit, box, hasFont, dateFr};
 })();

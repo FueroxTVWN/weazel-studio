@@ -65,7 +65,7 @@ const COMM = (() => {
       if (l.big) { set(c, S.lettre); c.fillStyle = C.lettre; c.fillText(l.t[0], l.x, l.y); i = 1; }
       set(c, b.st); c.fillStyle = col;
       if (!l.gap) { c.fillText(l.t.slice(i), px(b, l, i), l.y); continue; }
-      while (i < l.t.length) { let j = l.t.indexOf(' ', i); if (j < 0) j = l.t.length; if (j > i) { const x = px(b, l, i); set(c, b.st); c.fillText(l.t.slice(i, j), x, l.y); } i = j + 1; }
+      PAGE.spread(c, b, l, px, i);
     }
   }
   return {W, H, PH: 0, COL, S, SHORT: 480, GOAL: [7, 5], layout, paint, bodyLines, width, typo, px, at: PAGE.atWith(px), hit: PAGE.hitWith(px), box: PAGE.box, ready};

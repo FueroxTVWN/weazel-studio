@@ -31,14 +31,25 @@ async function setKey(k) {
 }
 const API = !app.isPackaged && process.env.STUDIO_TEST_API || 'https://api.anthropic.com/v1/messages';
 const running = new Map();
-async function ask(id, prompt) {
+async function ask(id, prompt, e) {
   const key = await getKey(); if (!key) return {erreur: 'cle'};
   const ctl = new AbortController(); running.set(id, ctl);
   try {
     const r = await net.fetch(API, {method: 'POST', signal: ctl.signal, headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01'},
-      body: JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: {effort: 'medium'}, messages: [{role: 'user', content: String(prompt)}]})});
+      body: JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 16000, stream: true, output_config: {effort: 'low'}, messages: [{role: 'user', content: String(prompt)}]})});
+    if (r.ok) {                                     // la réponse arrive morceau par morceau et s'affiche en direct
+      const rd = r.body.getReader(), td = new TextDecoder(); let buf = '', texte = '', last = 0;
+      for (;;) {
+        const {done, value} = await rd.read(); if (done) break; buf += td.decode(value, {stream: true}); let n;
+        while ((n = buf.indexOf('\n')) >= 0) {
+          const l = buf.slice(0, n).trim(); buf = buf.slice(n + 1); if (!l.startsWith('data:')) continue; let d; try { d = JSON.parse(l.slice(5)); } catch { continue; }
+          if (d.type === 'error') return {erreur: 'service'}; if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') texte += d.delta.text;
+        }
+        if (texte && Date.now() - last > 80 && !e.sender.isDestroyed()) { last = Date.now(); e.sender.send('studio:flux', id, texte); }
+      }
+      return {texte};
+    }
     const j = await r.json().catch(() => ({}));
-    if (r.ok) return {texte: (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('')};
     const m = String(j.error?.message || '');
     return {erreur: r.status === 401 || r.status === 403 ? 'refusee' : /credit|billing/i.test(m) ? 'credit' : r.status === 429 ? 'limite' : 'service'};
   } catch { return {erreur: ctl.signal.aborted ? 'arret' : 'reseau'}; } finally { running.delete(id); }
@@ -65,7 +76,7 @@ const api = {
   stop: id => { running.get(id)?.abort(); },
   link: n => { if (LINKS[n]) return shell.openExternal(LINKS[n]); }
 };
-for (const n in api) ipcMain.handle('studio:' + n, (e, ...a) => { if (!e.senderFrame?.url.startsWith('app://studio/')) throw new Error('Refusé'); return api[n](...a); });
+for (const n in api) ipcMain.handle('studio:' + n, (e, ...a) => { if (!e.senderFrame?.url.startsWith('app://studio/')) throw new Error('Refusé'); return n === 'ask' ? ask(a[0], a[1], e) : api[n](...a); });
 
 function serve(req) {
   const p = decodeURIComponent(new URL(req.url).pathname);
