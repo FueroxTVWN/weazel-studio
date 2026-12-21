@@ -1,5 +1,5 @@
 // Weazel Studio pour Windows : ouvre l'interface de web/ et garde tout sur ce PC.
-const {app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell} = require('electron');
+const {app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, protocol, safeStorage, shell} = require('electron');
 const path = require('path'), fs = require('fs/promises'), {pathToFileURL} = require('url'), crypto = require('crypto'), update = require('./maj.js');
 
 app.setName('Weazel Studio');
@@ -75,6 +75,7 @@ const api = {
   },
   hasKey: async () => !!(await getKey()), setKey, ask,
   stop: id => { running.get(id)?.abort(); },
+  theme: m => { if (m === 'light' || m === 'dark') nativeTheme.themeSource = m; },
   link: n => { if (LINKS[n]) return shell.openExternal(LINKS[n]); }
 };
 for (const n in api) ipcMain.handle('studio:' + n, (e, ...a) => { if (!e.senderFrame?.url.startsWith('app://studio/')) throw new Error('Refusé'); return n === 'ask' ? ask(a[0], a[1], e) : api[n](...a); });

@@ -383,6 +383,15 @@ function route() {
 const go = v => { if (location.hash !== '#' + v) { location.hash = v; route(); } };
 addEventListener('hashchange', route);
 
+/* ---------- Mode clair ou sombre ---------- */
+const night = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (root.dataset.mode || root.dataset.theme || (night.matches ? 'dark' : 'light')) === 'dark';
+function modeButton() { const d = isDark(), b = $('b-mode'); b.classList.toggle('sombre', d); b.title = b.ariaLabel = d ? 'Passer en mode clair' : 'Passer en mode sombre'; }
+function setMode(m) { root.dataset.mode = m; modeButton(); dispatchEvent(new CustomEvent('weazel:mode', {detail: m})); }
+$('b-mode').onclick = () => { const m = isDark() ? 'light' : 'dark'; setMode(m); try { localStorage.setItem('weazel:mode', m); } catch {} };
+try { const m = localStorage.getItem('weazel:mode'); if (m === 'light' || m === 'dark') setMode(m); } catch {}
+modeButton(); night.addEventListener('change', modeButton); new MutationObserver(modeButton).observe(root, {attributes: true, attributeFilter: ['data-theme']});
+
 /* ---------- Messages, clavier ---------- */
 let tt = 0;
 function toast(t, acts) { const e = $('toast'); e.textContent = ''; const s = document.createElement('span'); s.textContent = t; e.append(s); for (const [n, f] of acts || []) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { e.hidden = true; f(); }; e.append(b); } e.hidden = false; clearTimeout(tt); tt = setTimeout(() => { e.hidden = true; }, acts ? 12000 : 4500); }

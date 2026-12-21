@@ -12,6 +12,7 @@
 @font-face{font-family:"Liberation Sans";src:url(liberation-sans.woff2)}
 :root{color-scheme:light dark;--desk:light-dark(#cdc4b7,#131111);--panel:light-dark(#fffdf9,#1e1b1b);--field:light-dark(#fff,#2a2626);--ink:light-dark(#201d1d,#f4ece0);--soft:light-dark(#645c55,#b3a89c);--line:light-dark(#ddd3c5,#3a3434);--red:#cc201b;--redtx:light-dark(#b81813,#ff7a70);--ok:light-dark(#2f6b3a,#8fd19b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark} /* choix fait avec le bouton lune / soleil */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--desk);color:var(--ink);font:15px/1.45 "Helvetica Neue","Weazel Sans",Helvetica,Arial,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -30,6 +31,7 @@ button.main{background:var(--red);border-color:var(--red);color:#fff;font-weight
 header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#201d1d;color:#fff;app-region:drag;-webkit-app-region:drag}
 header>*{app-region:no-drag;-webkit-app-region:no-drag}
 header img{height:26px;display:block}
+header #b-mode{width:38px;padding:0;display:grid;place-items:center}#b-mode svg{width:20px;height:20px;fill:none}#b-mode.sombre .lune,#b-mode:not(.sombre) .soleil{display:none}
 nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#000}
 nav a{padding:0 14px;line-height:32px;border-radius:7px;color:#d8cec2;text-decoration:none;font-weight:500}nav a:hover{color:#fff}nav a[aria-current]{background:#faf3e8;color:#201d1d;font-weight:700}
 .v-annonce header>:is(#b-lib,#b-new,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
@@ -54,6 +56,7 @@ header button:not(.main):hover{border-color:#8d8279}
   <span class="sp"></span>
   <button id="b-install" hidden>Installer l'app</button>
   <span class="split"><button id="b-export" class="main">Exporter<span class="wide"> en PNG</span></button><select id="x-size" aria-label="Taille de l'export"><option value="1">Standard, 2480 × 3508</option><option value="2">Haute définition, 4960 × 7016</option></select></span>
+  <button id="b-mode"><svg class="lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.4 8.4 0 0 1 9.4 4 8.4 8.4 0 1 0 20 14.6z" fill="currentColor"/></svg><svg class="soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><path d="M12 2v2.6M12 19.4V22M2 12h2.6M19.4 12H22M4.9 4.9l1.9 1.9M17.2 17.2l1.9 1.9M19.1 4.9l-1.9 1.9M6.8 17.2l-1.9 1.9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
 </header>
 
 <style>

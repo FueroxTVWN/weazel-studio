@@ -2,6 +2,7 @@
 {
 const S = window.studio, $ = id => document.getElementById(id);
 const docs = new Map(), subs = [];
+addEventListener('weazel:mode', e => S.theme?.(e.detail));                // la barre de la fenêtre et les menus suivent
 const emit = () => { const s = {docs: [...docs].map(([id, a]) => ({id, exists: true, data: () => a})), metadata: {fromCache: false}}; subs.forEach(f => f(s)); };
 const db = {
   collection: () => ({onSnapshot(f) { subs.push(f); S.articles().then(l => { for (const a of l) docs.set(a.id, a); emit(); }); return () => {}; }}),
