@@ -36,7 +36,8 @@ async function ask(id, prompt, e) {
   const ctl = new AbortController(); running.set(id, ctl);
   try {
     const r = await net.fetch(API, {method: 'POST', signal: ctl.signal, headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01'},
-      body: JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 16000, stream: true, output_config: {effort: 'low'}, messages: [{role: 'user', content: String(prompt)}]})});
+      body: JSON.stringify({model: 'claude-haiku-5-5', max_tokens: 6000, stream: true, thinking: {type: 'disabled'},      // le modèle le moins cher, sans réflexion facturée
+        messages: [{role: 'user', content: String(prompt)}]})});
     if (r.ok) {                                     // la réponse arrive morceau par morceau et s'affiche en direct
       const rd = r.body.getReader(), td = new TextDecoder(); let buf = '', texte = '', last = 0;
       for (;;) {
