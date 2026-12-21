@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Weazel Studio</title>
+<meta name="claude:search" content="Weazel Studio, éditeur d'articles de presse Weazel News pour l'univers GTA. On importe une photo, on écrit le titre et le texte, on voit l'article se composer en direct sur une page crème, puis on l'exporte en PNG. Un onglet produit de même des communiqués de presse en PNG. Un autre compose des annonces colorées pour le jeu, avec polices, émojis et texte codé à copier. On colle un texte et une IA en fait trois paragraphes à la taille exacte du modèle. Générateur de journal, maquette d'article, press article maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Weazel Sans";font-weight:400;src:url(texgyreheros-regular.otf)}@font-face{font-family:"Weazel Sans";font-weight:700;src:url(texgyreheros-bold.otf)}
+@font-face{font-family:Inter;font-weight:400;src:url(inter-latin-400-normal.woff2)}@font-face{font-family:Inter;font-weight:900;src:url(inter-latin-900-normal.woff2)}
+@font-face{font-family:Montserrat;font-weight:700;src:url(montserrat-latin-700-normal.woff2)}@font-face{font-family:Montserrat;font-weight:800;src:url(montserrat-latin-800-normal.woff2)}
+@font-face{font-family:"Liberation Sans";src:url(liberation-sans.woff2)}
+:root{color-scheme:light dark;--desk:light-dark(#cdc4b7,#131111);--panel:light-dark(#fffdf9,#1e1b1b);--field:light-dark(#fff,#2a2626);--ink:light-dark(#201d1d,#f4ece0);--soft:light-dark(#645c55,#b3a89c);--line:light-dark(#ddd3c5,#3a3434);--red:#cc201b;--redtx:light-dark(#b81813,#ff7a70);--ok:light-dark(#2f6b3a,#8fd19b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font:15px/1.45 "Helvetica Neue","Weazel Sans",Helvetica,Arial,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--field);cursor:pointer;font-weight:500;white-space:nowrap}
+button:hover{border-color:var(--soft)}button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}button.main:hover:not(:disabled){background:#b01a16}
+:focus-visible{outline:2px solid #e9554f;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#201d1d;color:#fff;app-region:drag;-webkit-app-region:drag}
+header>*{app-region:no-drag;-webkit-app-region:no-drag}
+header img{height:26px;display:block}
+nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#000}
+nav a{padding:0 14px;line-height:32px;border-radius:7px;color:#d8cec2;text-decoration:none;font-weight:500}nav a:hover{color:#fff}nav a[aria-current]{background:#faf3e8;color:#201d1d;font-weight:700}
+.v-annonce header>:is(#b-lib,#b-new,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
+header .sp{flex:1;app-region:drag;-webkit-app-region:drag;align-self:stretch}
+header button:not(.main){background:#332e2e;border-color:#4a4343;color:#fff}
+header button:not(.main):hover{border-color:#8d8279}
+#status{font-size:13px;color:#c9bfb3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk header{padding-left:88px}
+.split{display:flex}.split button:first-child{border-radius:8px 0 0 8px}.split select{width:34px;border:0;border-left:1px solid #ffffff55;border-radius:0 8px 8px 0;appearance:none;background:var(--red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center/12px no-repeat;color:transparent;cursor:pointer;padding:0 6px}
+.split select option{color:#201d1d;background:#fff}
+@media(max-width:980px){header{gap:7px}nav a{padding:0 10px}header button{padding:0 11px}.wide{display:none}.slim{display:inline!important}#status{display:none}}
+.slim{display:none}nav,nav a,header button{flex:none;white-space:nowrap}
+.v-communique .only-a{display:none!important}.v-communique #panel section:nth-last-of-type(2){border:0}
+@media(max-width:640px){header{flex-wrap:wrap;gap:8px;padding:8px 12px}#status{display:none}header img{height:22px}}
+</style>
+<header>
+  <picture><source media="(max-width:980px)" srcset="w.png"><img src="logo-clair.png" alt="Weazel News"></picture>
+  <nav aria-label="Outils"><a href="#article" id="t-article">Article</a><a href="#communique" id="t-communique">Communiqué</a><a href="#annonce" id="t-annonce">Annonce</a></nav>
+  <button id="b-lib" aria-expanded="false" aria-controls="lib"><span id="lib-n" class="wide">Mes articles</span><span class="slim">Liste</span></button>
+  <button id="b-new">Nouveau</button>
+  <span id="status" role="status"></span>
+  <span class="sp"></span>
+  <button id="b-install" hidden>Installer l'app</button>
+  <span class="split"><button id="b-export" class="main">Exporter<span class="wide"> en PNG</span></button><select id="x-size" aria-label="Taille de l'export"><option value="1">Standard, 2480 × 3508</option><option value="2">Haute définition, 4960 × 7016</option></select></span>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-height:0;position:relative}
+#desk{overflow:auto;padding:24px;display:grid;place-items:start center;min-height:0;position:relative}
+#sheet{position:relative;box-shadow:0 2px 4px #0003,0 18px 40px #0004;background:#faf3e8;flex:none;touch-action:pan-y}
+#cv{display:block;width:100%;height:100%}
+#over,#zones{position:absolute;inset:0;pointer-events:none}
+#over i{position:absolute;background:#cc201b33}
+#over b{position:absolute;width:2px;margin-left:-1px;background:#cc201b;animation:bl 1.05s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+#zones i{position:absolute;border-radius:4px;outline:1.5px solid #cc201b88;outline-offset:3px}
+#zoom{position:absolute;left:16px;bottom:16px;display:flex;gap:4px;padding:4px;background:var(--panel);border-radius:10px;box-shadow:0 2px 10px #0003}
+#zoom button{border:0;min-width:36px;background:none;padding:0 10px}#zoom button:hover{background:var(--line)}
+#drop{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:#201d1de0;color:#fff;font-size:22px;font-weight:700;text-align:center;padding:20px;pointer-events:none}
+@media(max-width:640px){body{overflow:auto;display:block;height:auto}main{display:block}#desk{padding:16px;max-height:none;overflow:visible}#zoom{display:none}}
+</style>
+<main>
+  <section id="desk" aria-label="Aperçu de l'article">
+    <div id="sheet"><canvas id="cv" role="img" aria-label="Aperçu de l'article"></canvas><div id="zones"></div><div id="over"></div></div>
+  </section>
+  <div id="zoom"><button id="z-out" aria-label="Réduire">−</button><button id="z-fit">Page entière</button><button id="z-in" aria-label="Agrandir">+</button></div>
+
+  <style>
+  #panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:4px 18px 32px;min-height:0}
+  #panel section{padding:18px 0;border-bottom:1px solid var(--line)}#panel section:last-child{border:0}
+  h2{font-size:17px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+  label,.lab{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+  input:not([type=range]):not([type=file]),select.f,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);min-height:38px;display:block}
+  textarea{resize:none;line-height:1.4;field-sizing:content}
+  #f-title{font-weight:700;font-size:18px;line-height:1.2;min-height:62px}
+  .row{display:flex;gap:10px;align-items:end;margin-top:12px}.row>div{flex:1}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  .bar button{min-height:34px;font-size:14px;padding:0 12px}
+  .sl{display:grid;grid-template-columns:82px 1fr 44px;gap:10px;align-items:center;font-size:13px;color:var(--soft);margin-top:8px}
+  .sl input{width:100%;accent-color:var(--red);height:24px}.sl output{text-align:right;font-variant-numeric:tabular-nums}
+  details summary{cursor:pointer;font-size:14px;margin-top:12px;min-height:28px}
+  .hint{font-size:13px;color:var(--soft);margin:8px 0 0}
+  @media(max-width:640px){#panel{border:0;overflow:visible}input:not([type=range]):not([type=file]),select.f,textarea{font-size:16px!important}button{min-height:44px!important}}
+  </style>
+  <div id="panel">
+    <section class="only-a">
+      <h2>Photo</h2>
+      <input id="i-photo" type="file" accept="image/*" hidden>
+      <div class="bar" style="margin:0"><button id="b-photo">Importer une photo</button><button id="b-flip" aria-pressed="false">Miroir</button><button id="b-recenter">Recentrer</button></div>
+      <div class="sl"><label for="r-z" style="margin:0">Zoom</label><input id="r-z" type="range" min="100" max="300"><output id="o-z"></output></div>
+      <details><summary>Réglages de l'image</summary>
+        <div class="sl"><label for="r-b" style="margin:0">Luminosité</label><input id="r-b" type="range" min="50" max="150"><output id="o-b"></output></div>
+        <div class="sl"><label for="r-c" style="margin:0">Contraste</label><input id="r-c" type="range" min="50" max="150"><output id="o-c"></output></div>
+        <div class="sl"><label for="r-s" style="margin:0">Saturation</label><input id="r-s" type="range" min="0" max="200"><output id="o-s"></output></div>
+      </details>
+      <p class="hint">Glisse la photo dans l'aperçu pour la recadrer.</p>
+    </section>
+
+    <section>
+      <h2>En-tête</h2>
+      <label for="f-kicker">Rubrique</label><input id="f-kicker" autocomplete="off">
+      <div style="margin-top:12px"><label for="f-title">Titre</label><textarea id="f-title" rows="2"></textarea></div>
+      <div class="bar only-a"><button id="b-red" title="Mettre les mots sélectionnés en rouge">ROUGE</button><button id="b-black" title="Mettre les mots sélectionnés en noir">NOIR</button></div>
+      <div class="row"><div><label for="f-author">Auteur</label><input id="f-author" autocomplete="off"></div><div><label for="f-date">Date</label><input id="f-date" type="date"></div></div>
+    </section>
+
+    <style>
+    #b-red,#b-black{flex:1;color:#fff;font-weight:700;letter-spacing:.04em}
+    #b-red{background:#cc201b;border-color:#cc201b}#b-black{background:#201d1d;border-color:light-dark(#201d1d,#6b6262)}
+    #b-red:hover{background:#b01a16}#b-black:hover{background:#3a3535}
+    #f-src{min-height:190px;max-height:32vh;overflow-y:auto}
+    #b-fit{flex:1;min-height:44px;font-size:15px}
+    #ai-msg{font-size:14px;margin:10px 0 0}#ai-msg.wait::after{content:"";display:inline-block;width:11px;height:11px;margin-left:8px;border:2px solid var(--line);border-top-color:var(--red);border-radius:50%;animation:tr .8s linear infinite;vertical-align:-1px}@keyframes tr{to{transform:rotate(1turn)}}
+    .head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+    .cnt{font-variant-numeric:tabular-nums;font-size:13px;color:var(--soft)}.cnt.ok{color:var(--ok);font-weight:700}.cnt.no{color:var(--redtx);font-weight:700}
+    /* Champs invisibles : ils reçoivent la frappe quand on retouche un paragraphe directement sur la page */
+    #paras{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+    #paras textarea{width:595px;height:200px;min-height:0;padding:0;border:0;font-size:16px;field-sizing:fixed}
+    </style>
+    <section>
+      <div class="head"><h2>Texte</h2><span id="fit-t" class="cnt"></span></div>
+      <textarea id="f-src" lang="fr" spellcheck="true" aria-label="Texte" placeholder="Colle ou écris ton texte ici, même en vrac. L'IA en fait des paragraphes à la bonne taille."></textarea>
+      <div class="bar"><button id="b-fit" class="main">Adapter mon texte</button><button id="b-stop" hidden>Arrêter</button><button id="b-text">Importer un fichier</button><input id="i-text" type="file" accept=".txt,.md,.docx,text/plain" hidden></div>
+      <p id="ai-msg" role="status" hidden></p>
+      <p class="hint">Pour retoucher un mot, clique directement sur la page.</p>
+      <div id="paras"><textarea id="f-p0" aria-label="Paragraphe 1" lang="fr"></textarea><textarea id="f-p1" aria-label="Paragraphe 2" lang="fr"></textarea><textarea id="f-p2" aria-label="Paragraphe 3" lang="fr"></textarea></div>
+    </section>
+
+    <section class="only-a">
+      <h2>Pied de page</h2>
+      <div class="row" style="margin:0"><div><label for="f-ed">Édition</label><input id="f-ed" inputmode="numeric" autocomplete="off"></div></div>
+    </section>
+  </div>
+
+  <style>
+  #lib{position:absolute;z-index:5;left:0;top:0;bottom:0;width:min(340px,100%);background:var(--panel);border-right:1px solid var(--line);box-shadow:8px 0 30px #0003;padding:16px;display:flex;flex-direction:column;gap:12px}
+  #list{overflow-y:auto;margin:0 -8px;padding:0 8px;flex:1}
+  .it{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px;border-radius:10px;border-bottom:1px solid var(--line)}
+  .it.on{background:light-dark(#f4eadb,#2f2828)}
+  .it .open{grid-column:1/-1;all:unset;cursor:pointer;grid-column:1/-1;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.it .open:focus-visible{outline:2px solid #e9554f}
+  .it span{font-size:13px;color:var(--soft);align-self:center}
+  .it div{display:flex;gap:4px}.it div button{min-height:28px;padding:0 8px;font-size:13px}
+  .it .sure{background:var(--red);color:#fff;border-color:var(--red)}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;background:#201d1d;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 6px 24px #0006;max-width:min(560px,92vw);display:flex;gap:14px;align-items:center}
+  #toast button{background:none;border:1px solid #fff6;color:#fff;min-height:32px}
+  #shot{position:fixed;inset:0;z-index:30;background:#131111ee;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;padding:16px;justify-items:center;color:#fff}#shot img{max-height:100%;max-width:100%;object-fit:contain}#shot div{display:flex;gap:12px;align-items:center}#shot button{color:#201d1d;background:#fff}
+  @media(max-width:640px){#lib{position:fixed}}
+  </style>
+  <aside id="lib" hidden aria-label="Mes documents">
+    <input id="q" type="search" placeholder="Chercher" aria-label="Chercher">
+    <div id="list"></div>
+  </aside>
+  <div id="drop" hidden>Dépose ta photo ou ton texte</div>
+</main>
+
+<style>
+#ann{display:grid;grid-template-columns:minmax(0,1fr) clamp(226px,27vw,360px);min-height:0}
+#ann .work{overflow-y:auto;padding:clamp(20px,4vh,48px) clamp(16px,4vw,56px)}
+#ann .in{max-width:780px;margin:0 auto}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.tools button{flex:1 1 auto;font-weight:700;min-height:40px;padding:0 12px}
+#fonts,#cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#cols{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+#fonts button{font-size:16px;font-weight:400}
+#fonts button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#cols button{border-color:#0002;font-size:14px}#cols button[aria-pressed=true]{box-shadow:0 0 0 2px var(--desk),0 0 0 4px var(--ink)}
+.game,.out{border-radius:12px;background:#14161a;color:#f2f2f3}
+.game{margin-top:18px;padding:16px 20px 20px;box-shadow:0 14px 36px #0004}.game:focus-within{outline:2px solid #e9554f;outline-offset:2px}
+.game p,.out p{margin:0;font-size:13px;font-weight:700;color:#a5a7ad}
+.game .top,.out .top{display:flex;align-items:center;gap:8px;margin-bottom:12px}.game .top p,.out .top p{flex:1;white-space:nowrap}.top{flex-wrap:wrap}
+.game .top button{min-height:32px;padding:0 10px;font-size:13px;background:#24272d;border-color:#3a3e46;color:#f2f2f3}
+#ed{min-height:150px;font:400 22px/1.5 Inter,Roboto,"Helvetica Neue",Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;outline:0;caret-color:#fff;cursor:text;color:#f2f2f3}
+#ed:empty::before{content:"𝗘𝗖𝗥𝗜𝗦 𝗧𝗢𝗡 𝗔𝗡𝗡𝗢𝗡𝗖𝗘 𝗜𝗖𝗜";color:#6d7078}
+#ed ::selection{background:#ffffff40}
+.out{margin-top:14px;padding:14px 20px 18px;background:light-dark(#fffdf9,#1e1b1b);color:var(--ink);border:1px solid var(--line)}
+.out p{color:var(--soft)}#len{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+#code{margin:0;font:15px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}#code.vide{color:var(--soft);user-select:none;-webkit-user-select:none}
+#copy{min-width:108px}
+#nl-row{display:flex;gap:8px;align-items:center;margin:12px 0 0;color:var(--ink)}#nl-row input{width:18px!important;min-height:18px!important;height:18px;accent-color:var(--red)}
+#emo{background:var(--panel);border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:10px;min-height:0}
+#emo h2{margin:0}
+#emos{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));align-content:start;gap:2px;margin:0 -6px;font-size:14px;color:var(--soft)}
+#emos button{all:unset;cursor:pointer;height:42px;display:grid;place-items:center;font-size:25px;line-height:1;border-radius:8px;color:var(--ink)}#emos button:hover{background:var(--line)}#emos button:focus-visible{outline:2px solid #e9554f;outline-offset:-2px}
+@media(max-width:640px){#ann{display:block}#ann .work{overflow:visible}#emo{border:0}#emos{max-height:300px}}
+</style>
+<div id="ann">
+  <section class="work" aria-label="Rédiger une annonce"><div class="in">
+    <div id="fonts" class="tools" role="group" aria-label="Police"></div>
+    <div id="cols" class="tools" role="group" aria-label="Couleur"></div>
+    <div class="game">
+      <div class="top"><p>Aperçu en jeu</p><button id="a-undo">Annuler</button><button id="a-clear">Tout effacer</button></div>
+      <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Annonce, telle qu'elle s'affiche en jeu" spellcheck="false" autocapitalize="characters"></div>
+    </div>
+    <div class="out">
+      <div class="top"><p>Texte à copier</p><span id="len"></span><button id="copy" class="main">Copier</button></div>
+      <pre id="code"></pre>
+      <label id="nl-row" hidden><input id="nl" type="checkbox"> Écrire les retours à la ligne avec ~n~</label>
+    </div>
+    <p class="hint">Sélectionne des mots pour changer leur police ou leur couleur. Les accents et les minuscules sont convertis tout seuls.</p>
+  </div></section>
+  <aside id="emo" aria-label="Émojis">
+    <h2>Émojis</h2>
+    <input id="emo-q" type="search" placeholder="Chercher un émoji" aria-label="Chercher un émoji" autocomplete="off">
+    <select id="emo-tab" class="f" aria-label="Catégorie d'émojis"></select>
+    <div id="emos"></div>
+  </aside>
+</div>
+<div id="shot" hidden><div><span>Clic droit sur l'image, puis « Enregistrer l'image ».</span><button id="shot-x">Fermer</button></div><img alt="Article exporté"></div>
+<div id="toast" role="status" hidden></div>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":[]}</script>
+<script src="mise-en-page.js"></script>
+<script src="communique.js"></script>
+<script src="annonces.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

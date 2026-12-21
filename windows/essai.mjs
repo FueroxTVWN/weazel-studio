@@ -1,0 +1,17 @@
+// Essai sur un vrai Windows : ouvre l'app installée, écrit, enregistre et vérifie chaque onglet.
+import {spawn} from 'child_process'; import {chromium} from 'playwright-core';
+const exe = process.argv[2], app = spawn(exe, ['--remote-debugging-port=9444', ...process.argv.slice(3)], {stdio: 'inherit'}); let b, code = 1;
+const check = (n, v) => { console.log(v ? 'OK  ' : 'KO  ', n); if (!v) throw new Error(n); };
+try {
+  for (let i = 0; i < 60 && !b; i++) { await new Promise(r => setTimeout(r, 1000)); b = await chromium.connectOverCDP('http://127.0.0.1:9444').catch(() => null); }
+  check('la fenêtre s’ouvre', b); const p = b.contexts()[0].pages()[0]; await p.waitForFunction('window.STUDIO && STUDIO.L', null, {timeout: 30000});
+  await p.waitForTimeout(1500); console.log(await p.evaluate('navigator.userAgent'));
+  await p.screenshot({path: 'essai-article.png'}); check('modèle 5/6/5 lignes', JSON.stringify(await p.evaluate('[STUDIO.L.count, STUDIO.L.over]')) === '[[5,6,5],0]');
+  await p.click('#b-new'); await p.setInputFiles('#i-photo', '../site/photo-019.jpg'); await p.fill('#f-title', 'Essai Windows'); await p.waitForTimeout(3000);
+  check('article et photo enregistrés', (await p.innerText('#status')) === 'Enregistré' && await p.evaluate('!!STUDIO.art.photo.asset'));
+  await p.click('#b-ia'); await p.fill('#ia-key', 'sk-ant-essai'); await p.click('#ia-save'); await p.waitForTimeout(800); check('clé chiffrée enregistrée', /enregistrée/.test(await p.innerText('#ia-msg'))); await p.click('#ia-del'); await p.waitForTimeout(300); await p.click('#ia-x');
+  await p.click('#t-communique'); await p.waitForTimeout(800); await p.fill('#f-title', 'Essai communiqué'); await p.waitForTimeout(300); await p.screenshot({path: 'essai-communique.png'}); check('communiqué', await p.evaluate("STUDIO.art.type === 'communique' && STUDIO.L.cap === 12"));
+  await p.click('#t-annonce'); await p.waitForTimeout(800); await p.click('#ed'); await p.keyboard.type('Été 24'); await p.waitForTimeout(300); await p.screenshot({path: 'essai-annonce.png'}); check('annonce sans accent, en gras', (await p.innerText('#code')) === '𝗘𝗧𝗘 𝟮𝟰');
+  code = 0;
+} catch (e) { console.error(String(e)); }
+app.kill(); setTimeout(() => process.exit(code), 1500);

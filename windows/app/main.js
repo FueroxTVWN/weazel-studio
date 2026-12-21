@@ -1,0 +1,93 @@
+// Weazel Studio pour Windows : ouvre l'interface de web/ et garde tout sur ce PC.
+const {app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell} = require('electron');
+const path = require('path'), fs = require('fs/promises'), {pathToFileURL} = require('url'), crypto = require('crypto');
+
+app.setName('Weazel Studio');
+if (!app.requestSingleInstanceLock()) app.quit();
+protocol.registerSchemesAsPrivileged([{scheme: 'app', privileges: {standard: true, secure: true, supportFetchAPI: true}}]);
+
+const WEB = path.join(__dirname, 'web'), dir = (...p) => path.join(app.getPath('userData'), 'donnees', ...p);
+const LINKS = {claude: 'https://claude.ai/new', cles: 'https://platform.claude.com/settings/keys'};
+const okId = id => { if (typeof id !== 'string' || !/^[a-z0-9-]{1,80}$/i.test(id)) throw new Error('Identifiant invalide'); return id; };
+let win = null;
+
+async function write(file, data) {                  // écrit à côté puis remplace : un arrêt brutal n'abîme pas l'article
+  await fs.mkdir(path.dirname(file), {recursive: true}); const tmp = file + '.' + crypto.randomUUID() + '.tmp';
+  await fs.writeFile(tmp, data); await fs.rename(tmp, file);
+}
+const readJson = f => fs.readFile(f, 'utf8').then(JSON.parse).catch(() => null);
+
+/* ---------- Clé API : chiffrée par Windows, jamais renvoyée à l'interface ---------- */
+let memKey = '';
+async function getKey() {
+  if (memKey) return memKey; const c = await readJson(dir('reglages.json')); if (!c?.cle) return '';
+  try { return memKey = safeStorage.decryptString(Buffer.from(c.cle, 'base64')); } catch { return ''; }
+}
+async function setKey(k) {
+  memKey = String(k || '').trim();
+  const safe = memKey && safeStorage.isEncryptionAvailable();
+  await write(dir('reglages.json'), JSON.stringify(safe ? {cle: safeStorage.encryptString(memKey).toString('base64')} : {}));
+  return !!memKey;
+}
+const API = !app.isPackaged && process.env.STUDIO_TEST_API || 'https://api.anthropic.com/v1/messages';
+const running = new Map();
+async function ask(id, prompt) {
+  const key = await getKey(); if (!key) return {erreur: 'cle'};
+  const ctl = new AbortController(); running.set(id, ctl);
+  try {
+    const r = await net.fetch(API, {method: 'POST', signal: ctl.signal, headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01'},
+      body: JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 16000, output_config: {effort: 'medium'}, messages: [{role: 'user', content: String(prompt)}]})});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return {texte: (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('')};
+    const m = String(j.error?.message || '');
+    return {erreur: r.status === 401 || r.status === 403 ? 'refusee' : /credit|billing/i.test(m) ? 'credit' : r.status === 429 ? 'limite' : 'service'};
+  } catch { return {erreur: ctl.signal.aborted ? 'arret' : 'reseau'}; } finally { running.delete(id); }
+}
+
+/* ---------- Ce que l'interface peut demander ---------- */
+const api = {
+  async articles() {
+    const names = await fs.readdir(dir('articles')).catch(() => []), out = [];
+    for (const n of names) if (n.endsWith('.json')) { const a = await readJson(dir('articles', n)); if (a) out.push({...a, id: n.slice(0, -5)}); }
+    return out;
+  },
+  save: (id, a) => write(dir('articles', okId(id) + '.json'), JSON.stringify(a)),
+  remove: id => fs.rm(dir('articles', okId(id) + '.json'), {force: true}),
+  async photo(data, type) { const id = crypto.randomUUID() + ({'image/png': '-png', 'image/webp': '-webp'}[type] || '-jpg'); await write(dir('photos', id), Buffer.from(data)); return id; },
+  removePhoto: id => fs.rm(dir('photos', okId(id)), {force: true}),
+  async exportPng(name, data) {
+    const c = await readJson(dir('dossier.json')), base = String(name).replace(/[^\p{L}\p{N}._ -]/gu, '-');
+    const r = await dialog.showSaveDialog(win, {title: 'Enregistrer l’article', defaultPath: path.join(c?.dossier || app.getPath('downloads'), base), filters: [{name: 'Image PNG', extensions: ['png']}]});
+    if (r.canceled || !r.filePath) return false;
+    await fs.writeFile(r.filePath, Buffer.from(data)); await write(dir('dossier.json'), JSON.stringify({dossier: path.dirname(r.filePath)})); return true;
+  },
+  hasKey: async () => !!(await getKey()), setKey, ask,
+  stop: id => { running.get(id)?.abort(); },
+  link: n => { if (LINKS[n]) return shell.openExternal(LINKS[n]); }
+};
+for (const n in api) ipcMain.handle('studio:' + n, (e, ...a) => { if (!e.senderFrame?.url.startsWith('app://studio/')) throw new Error('Refusé'); return api[n](...a); });
+
+function serve(req) {
+  const p = decodeURIComponent(new URL(req.url).pathname);
+  if (p.startsWith('/_blob/')) { const id = p.slice(7); if (!/^[a-z0-9-]{1,80}$/i.test(id)) return new Response('', {status: 404});
+    return fs.readFile(dir('photos', id)).then(b => new Response(b, {headers: {'content-type': id.endsWith('-png') ? 'image/png' : id.endsWith('-webp') ? 'image/webp' : 'image/jpeg'}}), () => new Response('', {status: 404})); }
+  const f = path.join(WEB, p === '/' ? 'index.html' : p); if (!f.startsWith(WEB + path.sep)) return new Response('', {status: 404});
+  return net.fetch(pathToFileURL(f).toString()).catch(() => new Response('', {status: 404}));
+}
+function open() {
+  win = new BrowserWindow({width: 1360, height: 860, minWidth: 820, minHeight: 560, show: false, backgroundColor: '#201d1d', title: 'Weazel Studio', icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: true}});
+  win.once('ready-to-show', () => win.show()); win.on('closed', () => { win = null; });
+  win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+  win.webContents.on('will-navigate', (e, u) => { if (!u.startsWith('app://studio/')) e.preventDefault(); });
+  win.webContents.on('context-menu', (e, p) => {     // clic droit : corrections d'orthographe et copier-coller
+    const t = [...p.dictionarySuggestions.slice(0, 5).map(s => ({label: s, click: () => win.webContents.replaceMisspelling(s)}))]; if (t.length) t.push({type: 'separator'});
+    if (p.isEditable) t.push({role: 'cut', label: 'Couper'}); if (p.isEditable || p.selectionText) t.push({role: 'copy', label: 'Copier'}); if (p.isEditable) t.push({role: 'paste', label: 'Coller'});
+    if (t.length) Menu.buildFromTemplate(t).popup({window: win});
+  });
+  win.webContents.session.setPermissionRequestHandler((w, p, cb) => cb(p === 'clipboard-sanitized-write'));
+  win.loadURL('app://studio/');
+}
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('window-all-closed', () => app.quit());
+app.whenReady().then(() => { Menu.setApplicationMenu(null); protocol.handle('app', serve); open(); try { win.webContents.session.setSpellCheckerLanguages(['fr']); } catch {} });

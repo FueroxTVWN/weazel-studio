@@ -1,0 +1,3 @@
+const {contextBridge, ipcRenderer} = require('electron');
+const names = ['articles', 'save', 'remove', 'photo', 'removePhoto', 'exportPng', 'hasKey', 'setKey', 'ask', 'stop', 'link'];
+contextBridge.exposeInMainWorld('studio', Object.fromEntries(names.map(n => [n, (...a) => ipcRenderer.invoke('studio:' + n, ...a)])));
