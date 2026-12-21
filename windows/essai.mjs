@@ -4,7 +4,7 @@ const exe = process.argv[2], app = spawn(exe, ['--remote-debugging-port=9444', .
 const check = (n, v) => { console.log(v ? 'OK  ' : 'KO  ', n); if (!v) throw new Error(n); };
 try {
   for (let i = 0; i < 60 && !b; i++) { await new Promise(r => setTimeout(r, 1000)); b = await chromium.connectOverCDP('http://127.0.0.1:9444').catch(() => null); }
-  check('la fenêtre s’ouvre', b); let p; for (let i = 0; i < 40 && !p; i++) { p = b.contexts()[0]?.pages().find(q => q.url().startsWith('app://')); if (!p) await new Promise(r => setTimeout(r, 500)); } await p.waitForFunction('window.STUDIO && STUDIO.L', null, {timeout: 30000});
+  check('la fenêtre s’ouvre', b); let p; for (let i = 0; i < 40 && !p; i++) { p = b.contexts()[0]?.pages().find(q => q.url().startsWith('app://')); if (!p) await new Promise(r => setTimeout(r, 500)); } let pret = false; for (let i = 0; i < 60 && !pret; i++) { pret = await p.evaluate('!!(window.STUDIO && STUDIO.L)').catch(() => false); if (!pret) await new Promise(r => setTimeout(r, 500)); } check('l’interface est prête', pret);
   await p.waitForTimeout(1500); console.log(await p.evaluate('navigator.userAgent'));
   await p.screenshot({path: 'essai-article.png'}); check('modèle 5/6/5 lignes', JSON.stringify(await p.evaluate('[STUDIO.L.count, STUDIO.L.over]')) === '[[5,6,5],0]');
   await p.click('#b-new'); await p.setInputFiles('#i-photo', '../site/photo-019.jpg'); await p.fill('#f-title', 'Essai Windows'); await p.waitForTimeout(3000);
