@@ -14,7 +14,7 @@ const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).sli
 // Les deux modèles d'image : même éditeur, mise en page différente
 const TYPES = {article: {M: PAGE, n: 3, tous: 'Mes articles', px: [2480, 3508]}, communique: {M: COMM, n: 2, tous: 'Mes communiqués', px: [1448, 1086]}};
 const kind = a => TYPES[a.type] ? a.type : 'article';
-const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: from.kicker ?? 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
+const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
 const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; return o; };
 let M = PAGE, art = clone(DEMO), L, img = null, imgKey = '', logo = null, zoom = 1, view = null;
 let db = null, assets = null, sample = null, downloads = null, desktop = null;
@@ -26,6 +26,9 @@ const F = {kicker: $('f-kicker'), title: $('f-title'), author: $('f-author'), da
 const get = k => k[0] === 'p' && k[1] < 3 ? art.p[k[1]] : art[k];
 const put = (k, v) => { if (k[0] === 'p' && k[1] < 3) art.p[k[1]] = v; else art[k] = v; };
 function sync() {
+  const k = F.kicker, old = [...k.options].find(o => o.dataset.old); old?.remove();       // une rubrique d'avant la liste reste proposée pour son article
+  const same = [...k.options].find(o => o.value.toLowerCase() === art.kicker.trim().toLowerCase()); if (same) art.kicker = same.value;
+  else if (art.kicker) { const o = new Option(art.kicker.toUpperCase(), art.kicker); o.dataset.old = 1; k.add(o); }
   for (const k in F) { const v = get(k) ?? ''; if (F[k].value !== v) F[k].value = v; }
   F.p2.disabled = art.p.length < 3;
   const p = art.photo; $('r-z').value = Math.round(p.z * 100); $('r-b').value = p.b; $('r-c').value = p.c; $('r-s').value = p.s;
@@ -156,6 +159,7 @@ for (const k in F) {
     put(k, v); if (k === 'src' && art.raw) { art.p = three(chunks(v)); sync(); } change();
   });
 }
+F.ed.addEventListener('change', () => { const v = PAGE.ed3(art.ed); if (v !== art.ed) { mark('ed', 1); art.ed = v; sync(); change(); } });   // 20 devient 020 dans le champ aussi
 document.addEventListener('beforeinput', e => { if (e.inputType === 'historyUndo') { e.preventDefault(); inAnn() ? ANNONCE.undo() : undo(); } if (e.inputType === 'historyRedo') { e.preventDefault(); inAnn() ? ANNONCE.redo() : redo(); } });
 $('b-red').onmousedown = $('b-black').onmousedown = e => e.preventDefault();
 function paintTitle(red) {                          // ROUGE ou NOIR sur les mots sélectionnés
@@ -244,10 +248,10 @@ $('b-new').onclick = async () => { await save(); const b = blank(art.type, art);
 
 function listDraw() {
   const q = $('q').value.toLowerCase(), all = [art, ...docs.filter(d => d.id !== art.id && d.type === art.type)].sort((a, b) => (parseInt(b.ed, 10) || 0) - (parseInt(a.ed, 10) || 0) || b.updated - a.updated), box = $('list'); box.textContent = '';
-  for (const a of all.filter(a => (a.title + ' ' + a.ed + ' ' + a.kicker + ' ' + a.author).toLowerCase().includes(q))) {
+  for (const a of all.filter(a => (a.title + ' ' + PAGE.ed3(a.ed) + ' ' + a.kicker + ' ' + a.author).toLowerCase().includes(q))) {
     const it = document.createElement('div'); it.className = 'it' + (a.id === art.id ? ' on' : '');
     const o = document.createElement('button'); o.className = 'open'; o.textContent = a.title.replace(/\n/g, ' ') || 'Sans titre'; o.onclick = () => { if (a.id !== art.id) open(a); };
-    const s = document.createElement('span'); s.textContent = [a.ed && 'Édition ' + a.ed, PAGE.dateFr(a.date)].filter(Boolean).join(', ');
+    const s = document.createElement('span'); s.textContent = [a.ed && 'Édition ' + PAGE.ed3(a.ed), PAGE.dateFr(a.date)].filter(Boolean).join(', ');
     const d = document.createElement('div'), du = document.createElement('button'), de = document.createElement('button');
     du.textContent = 'Dupliquer'; du.onclick = async () => { await save(); const c = clone(a); open({...c, id: uid(), ed: c.type === 'article' ? nextEd() : '', updated: Date.now()}); change(); };
     de.textContent = 'Supprimer'; de.onclick = () => { if (!de.classList.contains('sure')) { de.className = 'sure'; de.textContent = 'Confirmer'; setTimeout(() => { de.className = ''; de.textContent = 'Supprimer'; }, 3500); } else remove(a); };
@@ -274,7 +278,7 @@ async function exportPng(force) {
   try {
     M.paint(c.getContext('2d'), k, art, l, {img, logo});
     const blob = await new Promise((r, j) => c.toBlob(b => b ? r(b) : j({}), 'image/png'));
-    const name = (art.type === 'communique' ? 'Weazel-News-Communique-' + (art.date || today()).split('-').reverse().join('-') : 'Weazel-News-Reportage-' + (art.ed || 'sans-numero').replace(/[^\p{L}\p{N}_-]+/gu, '-')) + (k > 1 ? '-HD' : '') + '.png';
+    const name = (art.type === 'communique' ? 'Weazel-News-Communique-' + (art.date || today()).split('-').reverse().join('-') : 'Weazel-News-Reportage-' + (PAGE.ed3(art.ed) || 'sans-numero').replace(/[^\p{L}\p{N}_-]+/gu, '-')) + (k > 1 ? '-HD' : '') + '.png';
     if (!downloads) { $('shot').lastElementChild.src = URL.createObjectURL(blob); $('shot').hidden = false; return; }
     await downloads.save({filename: name, data: blob}); toast('Image exportée : ' + name);
   } catch (e) { if (e.code !== 'declined') toast(e.code === 'rate_limited' ? 'Une fenêtre d’enregistrement est déjà ouverte.' : 'L’export a échoué. Réessaie.'); }

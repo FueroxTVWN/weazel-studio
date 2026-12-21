@@ -50,6 +50,9 @@ const PAGE = (() => {
     return t;
   }
 
+  // Numéro d'édition sur 3 chiffres : 20 devient 020, 115 reste 115
+  const ed3 = v => { v = String(v ?? '').trim(); return /^\d+$/.test(v) ? String(+v).padStart(3, '0') : v; };
+
   // Calcule toutes les positions. ghost : montre les textes d'aide pour les champs vides
   function layout(a, ghost) {
     const L = {blocks: [], over: 0};
@@ -93,8 +96,8 @@ const PAGE = (() => {
     L.total = L.count[0] + L.count[1] + L.count[2]; L.filled = filled;
 
     // Pied de page
-    const ed = a.ed ? 'ÉDITION ' + a.ed.toUpperCase() : '', ew = ed ? width(ed, S.ed) - .73 : 0;
-    if (ed) one('ed', ed, R - ew, 3382, S.ed, C.ink, 8);
+    const no = ed3(a.ed), ed = no ? 'ÉDITION ' + no.toUpperCase() : '', ew = ed ? width(ed, S.ed) - .73 : 0;
+    if (ed) one('ed', ed, R - ew, 3382, S.ed, C.ink, 8 + no.length - a.ed.length);
     const se = 'PRESSE ÉCRITE';                    // mention fixe du modèle
     if (se) one('section', se, R - ew - (ed ? 96.5 : 0) - width(se, S.section) + 2.55, 3382, S.section, C.soft);
     return L;
@@ -145,5 +148,5 @@ const PAGE = (() => {
   const box = b => { const f = b.lines[0], z = b.lines[b.lines.length - 1], s = b.st[1]; return {x: f.x, y: f.y - s * .9, w: Math.max(...b.lines.map(l => l.w)), h: z.y - f.y + s * 1.15}; };
   const hasFont = () => { m.letterSpacing = '0px'; m.font = '400 100px "Helvetica Neue",monospace'; const a = m.measureText('iiiWWW').width; m.font = '400 100px monospace'; return a !== m.measureText('iiiWWW').width; };
   const ready = hasFont() ? Promise.resolve() : Promise.all(['400', '700'].map(w => document.fonts.load(w + ' 20px "Weazel Sans"', 'Aé'))).catch(() => {});
-  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, bodyLines, width, typo, at, hit, box, hasFont, dateFr};
+  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, bodyLines, width, typo, at, hit, box, hasFont, ed3, dateFr};
 })();
