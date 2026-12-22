@@ -3,3 +3,5 @@ windows/out/
 windows/app/web/
 windows/*.zip
 windows/essai-*.png
+windows/app/discord.json
+site/discord.js

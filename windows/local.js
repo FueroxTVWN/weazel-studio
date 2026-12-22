@@ -2,6 +2,7 @@
 {
 const S = window.studio, $ = id => document.getElementById(id);
 const docs = new Map(), subs = [];
+S.hasDiscord?.().then(ok => { if (!ok) return; window.WEAZEL_SEND = async ({content, files}) => { const r = await S.discord(content, await Promise.all(files.map(async f => ({name: f.name, type: f.blob.type, data: await f.blob.arrayBuffer()})))); if (r !== 'ok') throw {code: r}; }; dispatchEvent(new Event('weazel:discord')); });
 addEventListener('weazel:mode', e => S.theme?.(e.detail));                // la barre de la fenêtre et les menus suivent
 const emit = () => { const s = {docs: [...docs].map(([id, a]) => ({id, exists: true, data: () => a})), metadata: {fromCache: false}}; subs.forEach(f => f(s)); };
 const db = {

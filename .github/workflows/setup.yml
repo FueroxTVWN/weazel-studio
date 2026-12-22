@@ -14,6 +14,10 @@ jobs:
       - uses: actions/setup-node@v7
         with: {node-version: 22}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis unzip
+      - name: Lien Discord (secret)
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: node -e "const u=process.env.DISCORD_WEBHOOK||''; if(u) require('fs').writeFileSync('windows/app/discord.json', JSON.stringify({url:u.trim()})); console.log(u ? 'lien Discord ajouté' : 'pas de lien Discord')"
       - run: ./windows/build.sh
       - uses: actions/upload-artifact@v7
         with: {name: setup, path: windows/out/Weazel-Studio-Setup.exe, compression-level: 0}
