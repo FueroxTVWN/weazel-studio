@@ -160,7 +160,7 @@ for (const k in F) {
   });
 }
 F.ed.addEventListener('change', () => { const v = PAGE.ed3(art.ed); if (v !== art.ed) { mark('ed', 1); art.ed = v; sync(); change(); } });   // 20 devient 020 dans le champ aussi
-document.addEventListener('beforeinput', e => { if (e.inputType === 'historyUndo') { e.preventDefault(); inAnn() ? ANNONCE.undo() : undo(); } if (e.inputType === 'historyRedo') { e.preventDefault(); inAnn() ? ANNONCE.redo() : redo(); } });
+document.addEventListener('beforeinput', e => { if (inDir()) return; if (e.inputType === 'historyUndo') { e.preventDefault(); inAnn() ? ANNONCE.undo() : undo(); } if (e.inputType === 'historyRedo') { e.preventDefault(); inAnn() ? ANNONCE.redo() : redo(); } });
 $('b-red').onmousedown = $('b-black').onmousedown = e => e.preventDefault();
 function paintTitle(red) {                          // ROUGE ou NOIR sur les mots sélectionnés
   let s = F.title.selectionStart, e = F.title.selectionEnd;
@@ -190,7 +190,7 @@ F.src.addEventListener('paste', e => {
   if (whole && t.trim().length > 150) { e.preventDefault(); takeText(t); }
 });
 for (const k of ['p0', 'p1', 'p2']) F[k].addEventListener('paste', e => { const t = e.clipboardData.getData('text/plain'); if (/\n/.test(t)) { e.preventDefault(); F[k].setRangeText(clean(t.replace(/\s*\n\s*/g, ' ')), F[k].selectionStart, F[k].selectionEnd, 'end'); F[k].dispatchEvent(new Event('input')); } });
-document.addEventListener('paste', e => { if (inAnn()) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); importPhoto(f); } });
+document.addEventListener('paste', e => { if (inAnn()) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); inDir() ? CARTE.drop([f]) : importPhoto(f); } });
 async function docx(file) {                         // lit le texte d'un .docx sans bibliothèque
   const b = await file.arrayBuffer(), v = new DataView(b), u = new Uint8Array(b), td = new TextDecoder(); let e = b.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
   for (let p = v.getUint32(e + 16, true), n = v.getUint16(e + 10, true); n--;) {
@@ -208,10 +208,10 @@ async function importText(f) { try { takeText(/\.docx$/i.test(f.name) ? await do
 $('b-text').onclick = () => $('i-text').click();
 $('i-text').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importText(f); };
 let over = 0;
-addEventListener('dragenter', e => { if (!inAnn() && [...e.dataTransfer.types].includes('Files')) { over++; $('drop').hidden = false; } });
+addEventListener('dragenter', e => { if (!inAnn() && [...e.dataTransfer.types].includes('Files')) { over++; $('drop').textContent = inDir() ? 'Dépose la photo de la carte' : 'Dépose ta photo, ton texte ou un fichier .weazel'; $('drop').hidden = false; } });
 addEventListener('dragleave', () => { if (over && !--over) $('drop').hidden = true; });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (inAnn()) return; over = 0; $('drop').hidden = true; for (const f of e.dataTransfer.files) if (/\.weazel$/i.test(f.name)) openWeazel(f); else if (/\.(txt|md|docx)$/i.test(f.name)) importText(f); else importPhoto(f); });
+addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (inAnn()) return; over = 0; $('drop').hidden = true; if (inDir()) return CARTE.drop(e.dataTransfer.files); for (const f of e.dataTransfer.files) if (/\.weazel$/i.test(f.name)) openWeazel(f); else if (/\.(txt|md|docx)$/i.test(f.name)) importText(f); else importPhoto(f); });
 
 /* ---------- Annuler / rétablir ---------- */
 function mark(k, merge) { const t = Date.now(); touched = true; if (merge && k === lastMark && t - lastT < 900) { lastT = t; return; } lastMark = k; lastT = t; past.push(JSON.stringify(art)); if (past.length > 200) past.shift(); future.length = 0; }
@@ -271,6 +271,10 @@ $('b-lib').onclick = () => { const h = $('lib').hidden = !$('lib').hidden; $('b-
 const baseName = () => art.type === 'communique' ? 'Weazel-News-Communique-' + (art.date || today()).split('-').reverse().join('-') : 'Weazel-News-Reportage-' + (PAGE.ed3(art.ed) || 'sans-numero').replace(/[^A-Za-z0-9_-]+/g, '-');
 const toBlob = (c, type, q) => new Promise((r, j) => c.toBlob(b => b ? r(b) : j({}), type, q));
 async function picture(k, type = 'image/png', q) { const c = document.createElement('canvas'); c.width = M.W * k; c.height = M.H * k; M.paint(c.getContext('2d'), k, art, M.layout(art, false), {img, logo}); return toBlob(c, type, q); }
+async function saveFile(name, blob) {               // enregistre une image ; sans téléchargement possible, on l'affiche
+  if (!downloads) { $('shot').lastElementChild.src = URL.createObjectURL(blob); $('shot').hidden = false; return false; }
+  await downloads.save({filename: name, data: blob}); return true;
+}
 let exporting = false;
 async function exportPng(force) {
   if (exporting) return;
@@ -439,12 +443,13 @@ async function fit(text) {
 $('b-fit').onclick = () => fit(art.src);
 
 /* ---------- Onglets Article et Annonce ---------- */
-const inAnn = () => document.body.classList.contains('v-annonce');
+const inAnn = () => document.body.classList.contains('v-annonce'), inDir = () => document.body.classList.contains('v-dir');
 const last = {};                                    // dernier document ouvert dans chaque onglet
 function route() {
-  const v = ['communique', 'annonce'].find(n => location.hash === '#' + n) || 'article', a = v === 'annonce'; document.body.classList.toggle('v-annonce', a);
-  for (const n of ['article', 'communique', 'annonce']) n === v ? $('t-' + n).setAttribute('aria-current', 'page') : $('t-' + n).removeAttribute('aria-current');
+  const v = ['communique', 'annonce', 'direction'].find(n => location.hash === '#' + n) || 'article', a = v === 'annonce', d = v === 'direction'; document.body.classList.toggle('v-annonce', a); document.body.classList.toggle('v-dir', d);
+  for (const n of ['article', 'communique', 'annonce', 'direction']) n === v ? $('t-' + n).setAttribute('aria-current', 'page') : $('t-' + n).removeAttribute('aria-current');
   if (a) { save(); return ANNONCE.open(); }
+  if (d) { save(); return CARTE.open({toast, save: saveFile}); }
   if (art.type !== v) { const was = art, wasTouched = touched; last[was.type] = was; const seen = docs.find(d => d.id === last[v]?.id); open((seen && seen.updated > last[v].updated ? seen : last[v]) || same(v)[0] || (v === 'article' ? DEMO : blank(v))); touched = wasTouched && !!last[v]; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
   draw();
 }
@@ -467,6 +472,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('lib').hidden = $('shot').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return; const k = e.key.toLowerCase();
   if (e.target.id === 'q' || e.target.id === 'emo-q') return;
+  if (inDir()) return;
   if (inAnn()) { if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? ANNONCE.redo() : ANNONCE.undo(); } return; }
   if (k === 'enter' && e.target === F.src) { e.preventDefault(); return fit(art.src); }
   const act = k === 'z' ? (e.shiftKey ? redo : undo) : k === 'y' ? redo : k === 's' ? save : k === 'e' ? exportPng : null;
@@ -500,9 +506,9 @@ async function mac(d) {
   const os = await d.os?.platform().catch(() => ''); if (os === 'darwin') root.classList.add('desk');
   d.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 10, width: 1360, height: 900, minWidth: 820, minHeight: 560}).catch(() => {});
   d.Menu?.setApplicationMenu([
-    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn()) go('article'); $('b-new').click(); }}, {label: 'Mes documents', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn()) go('article'); $('b-lib').click(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (!inAnn()) exportPng(); }}]},
+    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn() || inDir()) go('article'); $('b-new').click(); }}, {label: 'Mes documents', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn() || inDir()) go('article'); $('b-lib').click(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (inDir()) $('c-export').click(); else if (!inAnn()) exportPng(); }}]},
     {role: 'editMenu'},
-    {label: 'Affichage', submenu: [{label: 'Article', accelerator: 'CmdOrCtrl+1', click: () => go('article')}, {label: 'Communiqué', accelerator: 'CmdOrCtrl+2', click: () => go('communique')}, {label: 'Annonce', accelerator: 'CmdOrCtrl+3', click: () => go('annonce')}, {type: 'separator'}, {label: 'Agrandir', accelerator: 'CmdOrCtrl+Plus', click: () => $('z-in').click()}, {label: 'Réduire', accelerator: 'CmdOrCtrl+-', click: () => $('z-out').click()}, {label: 'Page entière', accelerator: 'CmdOrCtrl+0', click: () => setZoom(1)}]},
+    {label: 'Affichage', submenu: [{label: 'Article', accelerator: 'CmdOrCtrl+1', click: () => go('article')}, {label: 'Communiqué', accelerator: 'CmdOrCtrl+2', click: () => go('communique')}, {label: 'Annonce', accelerator: 'CmdOrCtrl+3', click: () => go('annonce')}, {label: 'Direction', accelerator: 'CmdOrCtrl+4', click: () => go('direction')}, {type: 'separator'}, {label: 'Agrandir', accelerator: 'CmdOrCtrl+Plus', click: () => $('z-in').click()}, {label: 'Réduire', accelerator: 'CmdOrCtrl+-', click: () => $('z-out').click()}, {label: 'Page entière', accelerator: 'CmdOrCtrl+0', click: () => setZoom(1)}]},
     {role: 'windowMenu'}]).catch(() => {});
 }
 addEventListener('visibilitychange', () => { if (document.hidden) save(); });

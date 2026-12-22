@@ -15,6 +15,9 @@ try {
   console.log('bouton Discord visible :', await p.isVisible('#b-discord'));
   await p.click('#t-communique'); await p.waitForTimeout(800); await p.fill('#f-title', 'Essai communiqué'); await p.waitForTimeout(300); await p.screenshot({path: 'essai-communique.png'}); check('communiqué', await p.evaluate("STUDIO.art.type === 'communique' && STUDIO.L.cap === 12"));
   await p.click('#t-annonce'); await p.waitForTimeout(800); await p.click('#ed'); await p.keyboard.type('Été 24'); await p.waitForTimeout(300); await p.screenshot({path: 'essai-annonce.png'}); check('annonce sans accent, en gras', (await p.innerText('#code')) === '𝗘𝗧𝗘 𝟮𝟰');
+  await p.click('#t-direction'); await p.waitForTimeout(500); check('direction verrouillée', !(await p.isVisible('#cc')));
+  await p.fill('#dir-code', '480'); await p.press('#dir-code', 'Enter'); await p.waitForTimeout(1500); await p.fill('#c-nom', 'Essai'); await p.waitForTimeout(400); await p.screenshot({path: 'essai-direction.png'});
+  check('carte de presse', await p.isVisible('#cc') && await p.evaluate("CARTE.state().nom === 'Essai' && document.getElementById('cc').getContext('2d').getImageData(1000, 640, 1, 1).data[3] === 255"));
   code = 0;
 } catch (e) { console.error(String(e)); }
 app.kill(); setTimeout(() => process.exit(code), 1500);

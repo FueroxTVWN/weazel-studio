@@ -36,6 +36,8 @@ header #b-mode{width:38px;padding:0;display:grid;place-items:center}#b-mode svg{
 nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#000}
 nav a{padding:0 14px;line-height:32px;border-radius:7px;color:#d8cec2;text-decoration:none;font-weight:500}nav a:hover{color:#fff}nav a[aria-current]{background:#faf3e8;color:#201d1d;font-weight:700}
 .v-annonce header>:is(#b-discord,#b-lib,#b-new,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
+.v-dir header>:is(#b-discord,#b-ia,#b-lib,#b-new,#status,.split),.v-dir main,.v-dir #ann,body:not(.v-dir) #dir{display:none!important}
+.nav-dir{margin-left:6px}.nav-dir a{display:flex;align-items:center;gap:6px}.nav-dir svg{width:15px;height:15px}#t-direction.ouvert .anse{d:path("M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2")}
 header .sp{flex:1;app-region:drag;-webkit-app-region:drag;align-self:stretch}
 header button:not(.main){background:#332e2e;border-color:#4a4343;color:#fff}
 header button:not(.main):hover{border-color:#8d8279}
@@ -51,6 +53,7 @@ header button:not(.main):hover{border-color:#8d8279}
 <header>
   <picture><source media="(max-width:980px)" srcset="w.png"><img src="logo-clair.png" alt="Weazel News"></picture>
   <nav aria-label="Outils"><a href="#article" id="t-article">Article</a><a href="#communique" id="t-communique">Communiqué</a><a href="#annonce" id="t-annonce">Annonce</a></nav>
+  <nav aria-label="Direction" class="nav-dir"><a href="#direction" id="t-direction"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path class="anse" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Direction</a></nav>
   <button id="b-lib" aria-expanded="false" aria-controls="lib"><span id="lib-n" class="wide">Mes articles</span><span class="slim">Liste</span></button>
   <button id="b-new">Nouveau</button>
   <span id="status" role="status"></span>
@@ -220,12 +223,62 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
     <div id="emos"></div>
   </aside>
 </div>
+<style>
+#dir{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-height:0}
+#dir-desk{overflow:auto;padding:32px;display:grid;place-items:center;min-height:0}
+#cc{display:block;width:min(100%,1100px);aspect-ratio:2022/1276;height:auto;filter:drop-shadow(0 2px 3px #0004) drop-shadow(0 16px 34px #0005);touch-action:none}
+#dir-panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:4px 18px 32px;min-height:0}
+#dir-panel section{padding:18px 0;border-bottom:1px solid var(--line)}#dir-panel section:last-child{border:0}
+#dir-panel .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--redtx);margin:0 0 4px}
+.wn{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--field);padding-left:10px}.wn span{color:var(--soft);font-weight:700}.wn input{border:0!important;padding-left:2px!important;background:none!important}
+#dir-panel :is(#c-nom,#c-prenom,#c-fonction,#c-numero){text-transform:uppercase}
+#c-export{flex:1;min-height:44px;font-size:15px}
+#dir-lock{display:none;grid-column:1/-1;place-items:center;padding:24px}
+#dir.locked{grid-template-columns:1fr}#dir.locked #dir-lock{display:grid}#dir.locked :is(#dir-desk,#dir-panel){display:none}
+#dir-lock form{width:min(100%,340px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 26px;text-align:center;box-shadow:0 10px 30px #0002}
+#dir-lock svg{width:40px;height:40px;color:var(--red)}#dir-lock h2{margin:10px 0 6px}#dir-lock p{margin:0 0 16px;color:var(--soft);font-size:14px}
+#dir-code{text-align:center;font-size:26px!important;letter-spacing:.5em;padding-left:calc(10px + .5em)!important;font-weight:700}
+#dir-go{width:100%;margin-top:12px;min-height:42px}#dir-err{color:var(--redtx)!important;font-weight:600;min-height:20px;margin:10px 0 0!important}
+@media(max-width:640px){#dir{display:block}#dir-desk{padding:16px}#dir-panel{border:0;overflow:visible}}
+</style>
+<div id="dir" class="locked">
+  <div id="dir-lock"><form id="dir-form">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+    <h2>Espace Direction</h2><p>Entre le code d'accès.</p>
+    <input id="dir-code" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Code d'accès">
+    <button id="dir-go" class="main">Entrer</button>
+    <p id="dir-err" role="alert"></p>
+  </form></div>
+  <section id="dir-desk" aria-label="Aperçu de la carte de presse"><canvas id="cc" width="2022" height="1276" role="img" aria-label="Aperçu de la carte de presse"></canvas></section>
+  <div id="dir-panel">
+    <section><p class="tag">DIRECTION</p><h2 style="margin:0">Carte de presse</h2><p class="hint">Signée par Adrian Morrow. Clique sur la carte pour modifier une ligne.</p></section>
+    <section>
+      <h2>Photo</h2>
+      <input id="c-file" type="file" accept="image/*" hidden>
+      <div class="bar" style="margin:0"><button id="c-photo">Importer une photo</button><button id="c-flip" aria-pressed="false">Miroir</button><button id="c-recenter">Recentrer</button></div>
+      <div class="sl"><label for="c-z" style="margin:0">Zoom</label><input id="c-z" type="range" min="100" max="300"><output id="c-oz"></output></div>
+      <p class="hint">Glisse la photo dans la carte pour la recadrer.</p>
+    </section>
+    <section>
+      <h2>Identité</h2>
+      <div class="row" style="margin:0"><div><label for="c-nom">Nom</label><input id="c-nom" maxlength="30" autocomplete="off" autocapitalize="characters"></div><div><label for="c-prenom">Prénom</label><input id="c-prenom" maxlength="30" autocomplete="off"></div></div>
+      <div style="margin-top:12px"><label for="c-fonction">Fonction</label><input id="c-fonction" list="c-fonctions" maxlength="30" autocomplete="off">
+      <datalist id="c-fonctions"><option value="REPORTER"><option value="JOURNALIST"><option value="PHOTOGRAPHER"><option value="CAMERAMAN"><option value="ANCHOR"><option value="EDITOR-IN-CHIEF"><option value="DEPUTY DIRECTOR"><option value="DIRECTOR"><option value="INTERN"></datalist></div>
+      <div class="row"><div><label for="c-numero">N° de carte</label><div class="wn"><span>WN-</span><input id="c-numero" inputmode="numeric" maxlength="6" autocomplete="off"></div></div><div><label for="c-zone">Valide en</label><select id="c-zone" class="f"><option value="LSC / BC">LSC / BC</option><option value="LSC">LSC</option><option value="BC">BC</option><option value="SAN ANDREAS">SAN ANDREAS</option></select></div></div>
+    </section>
+    <section>
+      <div class="bar" style="margin:0"><button id="c-export" class="main">Exporter en PNG</button></div>
+      <div class="bar"><button id="c-new">Nouvelle carte</button><button id="c-lock">Verrouiller</button></div>
+    </section>
+  </div>
+</div>
 <div id="shot" hidden><div><span>Clic droit sur l'image, puis « Enregistrer l'image ».</span><button id="shot-x">Fermer</button></div><img alt="Article exporté"></div>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
 <script src="mise-en-page.js"></script>
 <script src="communique.js"></script>
 <script src="annonces.js"></script>
+<script src="carte.js"></script>
 <script src="discord.js"></script>
 <script src="app.js"></script>
 </body>
