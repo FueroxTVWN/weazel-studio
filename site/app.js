@@ -320,9 +320,9 @@ let sending = false, sure = 0;
 const sender = () => window.WEAZEL_SEND || (window.WEAZEL_DISCORD && desktop?.childProcess ? macSend : null);
 function discordButton() { $('b-discord').hidden = !sender(); }
 addEventListener('weazel:discord', discordButton);
-async function macSend({content, files}) {                          // Mac : l'app installée envoie avec curl
+async function macSend({payload, files}) {                          // Mac : l'app installée envoie avec curl
   const d = desktop, dir = await d.os.tmpdir(), tmp = [], stamp = Date.now();
-  const args = ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '120', '--form-string', 'payload_json=' + JSON.stringify({content, allowed_mentions: {parse: []}})];
+  const args = ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '120', '--form-string', 'payload_json=' + JSON.stringify({...payload, allowed_mentions: {parse: []}})];
   try {
     for (const [i, f] of files.entries()) { const p = `${dir}/weazel-${stamp}-${i}-${f.name}`; await d.fs.writeFile(p, new Uint8Array(await f.blob.arrayBuffer())); tmp.push(p); args.push('-F', `files[${i}]=@${p};filename=${f.name};type=${f.blob.type || 'application/octet-stream'}`); }
     args.push(window.WEAZEL_DISCORD);
@@ -331,6 +331,14 @@ async function macSend({content, files}) {                          // Mac : l'a
   } finally { for (const p of tmp) d.fs.rm(p, {force: true}).catch(() => {}); }
 }
 const SENT = {lourd: 'Fichiers trop lourds pour Discord. Réduis la photo et réessaie.', limite: 'Discord demande d’attendre un peu. Réessaie dans une minute.', lien: 'Le lien Discord ne marche plus. Le webhook a peut-être été supprimé.', reseau: 'Pas de connexion à internet.', absent: 'L’envoi sur Discord n’est pas disponible ici.'};
+const md = t => String(t).replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
+function embed(image) {                                                // embed rouge : date, auteur, titre, édition, image
+  const com = art.type === 'communique', title = art.title.replace(/\s*\n\s*/g, ' ').trim() || (com ? 'Communiqué de presse' : 'Sans titre');
+  const fields = [{name: '📅 Date', value: PAGE.dateFr(art.date || today()), inline: true}, {name: '✍️ Auteur', value: com ? 'La Rédaction' : md(art.author.trim() || 'Weazel News').slice(0, 1000), inline: true}];
+  if (!com) fields.push({name: '🗞️ Édition', value: 'N° ' + (PAGE.ed3(art.ed) || '—'), inline: true});
+  fields.unshift({name: '📰 Titre', value: md(title).slice(0, 1000)});
+  return {embeds: [{author: {name: com ? 'WEAZEL NEWS · COMMUNIQUÉ DE PRESSE' : 'WEAZEL NEWS · ' + (art.kicker || 'San Andreas').toUpperCase()}, color: 0xCC201B, fields, image: {url: 'attachment://' + image}, footer: {text: 'Weazel Studio · le fichier .weazel joint permet de le modifier'}, timestamp: new Date().toISOString()}]};
+}
 async function sendDiscord(force) {
   const send = sender(); if (sending || !send) return; const b = $('b-discord'), l = M.layout(art, false);
   if (l.over && force !== true) return toast(`Le texte dépasse de ${l.over} ligne${l.over > 1 ? 's' : ''}.`, [['Ajuster avec l’IA', () => fit(art.p.join('\n\n'))], ['Envoyer quand même', () => sendDiscord(true)]]);
@@ -338,8 +346,8 @@ async function sendDiscord(force) {
   sure = 0; sending = b.disabled = true; b.classList.remove('sure'); b.lastElementChild.textContent = 'Envoi…'; await M.ready;
   try {
     let pic = await picture(1), ext = 'png'; if (pic.size > 7.5e6) { pic = await picture(1, 'image/jpeg', .92); ext = 'jpg'; }        // Discord refuse les fichiers trop lourds
-    const title = art.title.replace(/\s*\n\s*/g, ' ').trim() || 'Sans titre', what = art.type === 'communique' ? 'Communiqué du ' + (art.date || today()).split('-').reverse().join('.') : 'Édition ' + (PAGE.ed3(art.ed) || '—');
-    await send({content: `**${title.replace(/[*_~`|>\\]/g, '\\$&')}**\n${what} · ${art.author ? 'par ' + art.author.replace(/[*_~`|>\\@]/g, '') : 'Weazel News'}`, files: [{name: baseName() + '.' + ext, blob: pic}, {name: baseName() + '.weazel', blob: await weazelFile()}]});
+    const name = baseName() + '.' + ext;
+    await send({payload: embed(name), files: [{name, blob: pic}, {name: baseName() + '.weazel', blob: await weazelFile()}]});
     toast('Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
   } catch (e) { toast(SENT[e?.code] || 'L’envoi sur Discord a échoué. Réessaie.'); }
   finally { sending = b.disabled = false; b.lastElementChild.innerHTML = 'Envoyer<span class="wide"> sur Discord</span>'; }

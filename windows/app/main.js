@@ -32,9 +32,9 @@ async function setKey(k) {
 // Envoi sur Discord : le lien du webhook est ajouté au moment de la fabrication (secret GitHub), jamais dans le code public
 const HOOK = (() => { try { const u = require('./discord.json').url; return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u) ? u : ''; } catch { return ''; } })();
 const hook = () => !app.isPackaged && process.env.STUDIO_TEST_DISCORD || HOOK;
-async function discord(content, files) {
+async function discord(payload, files) {
   const url = hook(); if (!url) return 'absent'; if (!Array.isArray(files) || !files.length || files.length > 4) return 'discord';
-  const fd = new FormData(); fd.append('payload_json', JSON.stringify({content: String(content).slice(0, 1900), allowed_mentions: {parse: []}}));
+  const fd = new FormData(); const body = JSON.stringify({embeds: Array.isArray(payload?.embeds) ? payload.embeds.slice(0, 1) : [], allowed_mentions: {parse: []}}); if (body.length > 6000) return 'discord'; fd.append('payload_json', body);
   files.forEach((f, i) => fd.append(`files[${i}]`, new Blob([Buffer.from(f.data)], {type: /^[\w.+/-]+$/.test(f.type) ? f.type : 'application/octet-stream'}), String(f.name).replace(/[^\w.-]/g, '-').slice(0, 100)));
   try { const r = await fetch(url + '?wait=true', {method: 'POST', body: fd, signal: AbortSignal.timeout(120000)}); return r.ok ? 'ok' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord'; }
   catch { return 'reseau'; }
