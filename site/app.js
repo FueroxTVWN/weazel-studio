@@ -312,6 +312,7 @@ async function openWeazel(file) {
     date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : today(), p: Array.from({length: N}, (_, i) => txt(x.p?.[i])),
     red: (Array.isArray(x.red) ? x.red : []).filter(r => Array.isArray(r) && r.length === 2).map(([s, e]) => [num(s, 0, 999, 0), num(e, 0, 999, 0)]).filter(([s, e]) => e > s).slice(0, 20)});
   const ph = x.photo || {}, keep = {x: num(ph.x, 0, 1, .5), y: num(ph.y, 0, 1, .5), z: num(ph.z, 1, 3, 1), flip: ph.flip === true, b: num(ph.b, 50, 150, 100), c: num(ph.c, 50, 150, 100), s: num(ph.s, 0, 200, 100)};
+  if (ph.cut && typeof ph.cut === 'object') keep.cut = {x: num(ph.cut.x, 0, 1, 0), y: num(ph.cut.y, 0, 1, 0), w: num(ph.cut.w, .05, 1, 1)};
   if (ph.ban && typeof ph.ban === 'object') keep.ban = {x: num(ph.ban.x, 0, 1, .5), y: num(ph.ban.y, 0, 1, .5), z: num(ph.ban.z, 1, 3, 1)};
   await save(); open(a); touched = true; if (location.hash !== '#' + a.type) location.hash = a.type; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false);
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof d.photo === 'string' ? d.photo : '');
@@ -346,16 +347,19 @@ function embed(image) {                                                // embed 
   return {embeds: [{author: {name: com ? 'WEAZEL NEWS · COMMUNIQUÉ DE PRESSE' : 'WEAZEL NEWS · ' + (art.kicker || 'San Andreas').toUpperCase()}, color: 0xCC201B, fields, image: {url: 'attachment://' + image}, footer: {text: 'Weazel Studio · le fichier .weazel joint permet de le modifier'}, timestamp: new Date().toISOString()}]};
 }
 async function sendDiscord(force) {
-  const send = sender(); if (sending || BANNIERE.open()) return; const b = $('b-discord'), l = M.layout(art, false), isArt = art.type === 'article';
+  const send = sender(); if (sending || BANNIERE.open() || ROGNAGE.open()) return; const b = $('b-discord'), l = M.layout(art, false), isArt = art.type === 'article';
   if (!send) return toast('L’envoi sur Discord ne marche que dans l’app installée (Mac ou Windows).');
   if (l.over && force !== true) return toast(`Le texte dépasse de ${l.over} ligne${l.over > 1 ? 's' : ''}.`, [['Ajuster avec l’IA', () => fit(art.p.join('\n\n'))], ['Envoyer quand même', () => sendDiscord(true)]]);
-  let ban = null;
+  let ban = null, cut = null;
   if (isArt) {                                                         // la bannière sert de confirmation
     if (!img) return toast('Ajoute une photo : elle sert aussi pour la bannière.');
     if (!PAGE.ed3(art.ed)) { toast('Ajoute le numéro d’édition : il apparaît sur la bannière.'); return F.ed?.focus(); }
     const id = art.id; ban = await BANNIERE.ask({img, photo: art.photo, place: art.photo.ban, ed: PAGE.ed3(art.ed)});
     if (!ban || art.id !== id) return;
     mark('ban'); art.photo.ban = ban.place; change();
+    cut = await ROGNAGE.ask({img, photo: art.photo, cut: art.photo.cut});
+    if (!cut || art.id !== id) return;
+    mark('cut'); art.photo.cut = cut.cut; change();
   } else if (Date.now() - sure > 4000) { sure = Date.now(); b.classList.add('sure'); b.lastElementChild.textContent = 'Confirmer l’envoi'; setTimeout(() => { if (Date.now() - sure >= 4000) { b.classList.remove('sure'); b.lastElementChild.innerHTML = 'Envoyer<span class="wide"> sur Discord</span>'; } }, 4100); return; }
   sure = 0; sending = b.disabled = true; b.classList.remove('sure'); b.lastElementChild.textContent = 'Envoi…'; await M.ready;
   try {
@@ -365,9 +369,10 @@ async function sendDiscord(force) {
     await send({payload: embed(name), files: [{name, blob: pic}]}); let step = 1;
     try {
       if (ban) { await send({payload: {}, files: [{name: 'Weazel-News-Banniere-' + PAGE.ed3(art.ed) + (ban.type === 'image/png' ? '.png' : '.jpg'), blob: ban.blob}]}); step = 2; }
+      if (cut) { await send({payload: {}, files: [{name: 'Weazel-News-Image-' + PAGE.ed3(art.ed) + '.jpg', blob: cut.blob}]}); step = 3; }
       await send({payload: {}, files: [doc]});
-    } catch (e) { throw {...e, part: step === 1 && ban ? 'la bannière et le fichier .weazel' : 'le fichier .weazel'}; }
-    toast(ban ? 'Envoyé sur Discord : article, bannière et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
+    } catch (e) { throw {...e, part: ['', 'le fichier .weazel', 'la bannière, l’image et le fichier .weazel', 'l’image et le fichier .weazel', 'le fichier .weazel'][ban ? step + 1 : 1]}; }
+    toast(ban ? 'Envoyé sur Discord : article, bannière, image et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
   } catch (e) { toast(e?.part ? `L’article est parti, mais pas ${e.part}. ${SENT[e.code] || 'Réessaie l’envoi.'}` : SENT[e?.code] || 'L’envoi sur Discord a échoué. Réessaie.'); }
   finally { sending = b.disabled = false; b.lastElementChild.innerHTML = 'Envoyer<span class="wide"> sur Discord</span>'; }
 }
@@ -501,7 +506,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('lib').hidden = $('shot').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return; const k = e.key.toLowerCase();
   if (e.target.id === 'q' || e.target.id === 'emo-q') return;
-  if (inDir() || BANNIERE.open()) return;
+  if (inDir() || BANNIERE.open() || ROGNAGE.open()) return;
   if (inAnn()) { if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? ANNONCE.redo() : ANNONCE.undo(); } return; }
   if (k === 'enter' && e.target === F.src) { e.preventDefault(); return fit(art.src); }
   const act = k === 'z' ? (e.shiftKey ? redo : undo) : k === 'y' ? redo : k === 's' ? save : k === 'e' ? exportPng : null;

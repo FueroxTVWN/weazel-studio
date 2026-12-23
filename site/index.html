@@ -279,14 +279,26 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
 #ban h2{margin:0 0 4px;font-size:20px}#ban p{margin:0 0 14px;color:var(--soft);font-size:14px}
 #ban-cv{display:block;width:100%;height:auto;aspect-ratio:2141/734;border-radius:6px;background:#d8cdbd;cursor:grab;touch-action:none;box-shadow:0 0 0 1px var(--line)}#ban-cv.drag{cursor:grabbing}
 #ban .bar{margin-top:14px;flex-wrap:wrap;align-items:center}#ban .sl{flex:1;min-width:220px;margin:0}
-#ban-ok{background:#5865f2;border-color:#5865f2;color:#fff;font-weight:700;min-height:42px;padding:0 20px}#ban-ok:hover{background:#4752c4}
+#ban,#cut{user-select:none;-webkit-user-select:none}
+#cut{position:fixed;inset:0;z-index:40;background:#131111d9;display:grid;place-items:center;padding:20px}
+#cut>div{width:min(100%,1040px);max-height:100%;overflow:auto;background:var(--panel);color:var(--ink);border-radius:14px;padding:22px 24px;box-shadow:0 20px 60px #0007}
+#cut h2{margin:0 0 4px;font-size:20px}#cut p{margin:0 0 14px;color:var(--soft);font-size:14px}
+#cut-cv{display:block;max-width:100%;max-height:min(62vh,620px);margin:0 auto;border-radius:6px;touch-action:none;box-shadow:0 0 0 1px var(--line)}
+#cut .bar{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
+:is(#ban-ok,#cut-ok){background:#5865f2;border-color:#5865f2;color:#fff;font-weight:700;min-height:42px;padding:0 20px}:is(#ban-ok,#cut-ok):hover{background:#4752c4}
 </style>
 <div id="ban" hidden role="dialog" aria-modal="true" aria-labelledby="ban-t"><div>
   <h2 id="ban-t">Bannière de l'édition <span id="ban-ed"></span></h2>
   <p>Vérifie la bannière avant l'envoi. Glisse la photo pour la placer : les réglages de l'image viennent de l'article.</p>
   <canvas id="ban-cv" width="2141" height="734" role="img" aria-label="Aperçu de la bannière"></canvas>
   <div class="bar"><div class="sl"><label for="ban-z" style="margin:0">Zoom</label><input id="ban-z" type="range" min="100" max="300" value="100"><output id="ban-oz">100 %</output></div>
-  <button id="ban-reset">Recentrer</button><button id="ban-no">Annuler</button><button id="ban-ok">Valider et envoyer sur Discord</button></div>
+  <button id="ban-reset">Recentrer</button><button id="ban-no">Annuler</button><button id="ban-ok">Valider la bannière</button></div>
+</div></div>
+<div id="cut" hidden role="dialog" aria-modal="true" aria-labelledby="cut-t"><div>
+  <h2 id="cut-t">Image de l'article</h2>
+  <p>Choisis la partie de la photo à envoyer, au format écran (16:9). Déplace le cadre ou tire ses coins ; les réglages de l'image viennent de l'article.</p>
+  <canvas id="cut-cv" role="img" aria-label="Photo de l'article et cadre de rognage"></canvas>
+  <div class="bar"><button id="cut-all">Cadre le plus grand</button><button id="cut-no">Annuler</button><button id="cut-ok">Valider et envoyer sur Discord</button></div>
 </div></div>
 <div id="shot" hidden><div><span>Clic droit sur l'image, puis « Enregistrer l'image ».</span><button id="shot-x">Fermer</button></div><img alt="Article exporté"></div>
 <div id="toast" role="status" hidden></div>
@@ -296,6 +308,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
 <script src="annonces.js"></script>
 <script src="carte.js"></script>
 <script src="banniere.js"></script>
+<script src="rognage.js"></script>
 <script src="discord.js"></script>
 <script src="app.js"></script>
 </body>
