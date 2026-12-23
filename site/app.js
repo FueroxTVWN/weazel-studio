@@ -360,11 +360,15 @@ async function sendDiscord(force) {
   sure = 0; sending = b.disabled = true; b.classList.remove('sure'); b.lastElementChild.textContent = 'Envoi…'; await M.ready;
   try {
     let pic = await picture(1), ext = 'png'; if (pic.size > 7.5e6) { pic = await picture(1, 'image/jpeg', .92); ext = 'jpg'; }        // Discord refuse les fichiers trop lourds
-    const name = baseName() + '.' + ext, files = [{name, blob: pic}, {name: baseName() + '.weazel', blob: await weazelFile()}];
-    if (ban) files.unshift({name: 'Weazel-News-Banniere-' + PAGE.ed3(art.ed) + (ban.type === 'image/png' ? '.png' : '.jpg'), blob: ban.blob});
-    await send({payload: embed(name), files});
-    toast(ban ? 'Envoyé sur Discord : bannière, article et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
-  } catch (e) { toast(SENT[e?.code] || 'L’envoi sur Discord a échoué. Réessaie.'); }
+    const name = baseName() + '.' + ext, doc = {name: baseName() + '.weazel', blob: await weazelFile()};
+    // Discord met les pièces jointes au-dessus de l'embed : un message par élément pour garder l'ordre embed, bannière, fichier
+    await send({payload: embed(name), files: [{name, blob: pic}]}); let step = 1;
+    try {
+      if (ban) { await send({payload: {}, files: [{name: 'Weazel-News-Banniere-' + PAGE.ed3(art.ed) + (ban.type === 'image/png' ? '.png' : '.jpg'), blob: ban.blob}]}); step = 2; }
+      await send({payload: {}, files: [doc]});
+    } catch (e) { throw {...e, part: step === 1 && ban ? 'la bannière et le fichier .weazel' : 'le fichier .weazel'}; }
+    toast(ban ? 'Envoyé sur Discord : article, bannière et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
+  } catch (e) { toast(e?.part ? `L’article est parti, mais pas ${e.part}. ${SENT[e.code] || 'Réessaie l’envoi.'}` : SENT[e?.code] || 'L’envoi sur Discord a échoué. Réessaie.'); }
   finally { sending = b.disabled = false; b.lastElementChild.innerHTML = 'Envoyer<span class="wide"> sur Discord</span>'; }
 }
 $('b-discord').onclick = () => sendDiscord();
