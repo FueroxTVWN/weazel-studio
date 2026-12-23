@@ -36,6 +36,7 @@ header #b-mode{width:38px;padding:0;display:grid;place-items:center}#b-mode svg{
 nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#000}
 nav a{padding:0 14px;line-height:32px;border-radius:7px;color:#d8cec2;text-decoration:none;font-weight:500}nav a:hover{color:#fff}nav a[aria-current]{background:#faf3e8;color:#201d1d;font-weight:700}
 .v-annonce header>:is(#b-discord,#b-lib,#b-new,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
+.t-article:not(.v-annonce):not(.v-dir) header>.split{display:none!important}
 .v-dir header>:is(#b-discord,#b-ia,#b-lib,#b-new,#status,.split),.v-dir main,.v-dir #ann,body:not(.v-dir) #dir{display:none!important}
 .nav-dir{margin-left:6px}.nav-dir a{display:flex;align-items:center;gap:6px}.nav-dir svg{width:15px;height:15px}#t-direction.ouvert .anse{d:path("M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2")}
 header .sp{flex:1;app-region:drag;-webkit-app-region:drag;align-self:stretch}
@@ -272,6 +273,21 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
     </section>
   </div>
 </div>
+<style>
+#ban{position:fixed;inset:0;z-index:40;background:#131111d9;display:grid;place-items:center;padding:20px}
+#ban>div{width:min(100%,1040px);max-height:100%;overflow:auto;background:var(--panel);color:var(--ink);border-radius:14px;padding:22px 24px;box-shadow:0 20px 60px #0007}
+#ban h2{margin:0 0 4px;font-size:20px}#ban p{margin:0 0 14px;color:var(--soft);font-size:14px}
+#ban-cv{display:block;width:100%;height:auto;aspect-ratio:2141/734;border-radius:6px;background:#d8cdbd;cursor:grab;touch-action:none;box-shadow:0 0 0 1px var(--line)}#ban-cv.drag{cursor:grabbing}
+#ban .bar{margin-top:14px;flex-wrap:wrap;align-items:center}#ban .sl{flex:1;min-width:220px;margin:0}
+#ban-ok{background:#5865f2;border-color:#5865f2;color:#fff;font-weight:700;min-height:42px;padding:0 20px}#ban-ok:hover{background:#4752c4}
+</style>
+<div id="ban" hidden role="dialog" aria-modal="true" aria-labelledby="ban-t"><div>
+  <h2 id="ban-t">Bannière de l'édition <span id="ban-ed"></span></h2>
+  <p>Vérifie la bannière avant l'envoi. Glisse la photo pour la placer : les réglages de l'image viennent de l'article.</p>
+  <canvas id="ban-cv" width="2141" height="734" role="img" aria-label="Aperçu de la bannière"></canvas>
+  <div class="bar"><div class="sl"><label for="ban-z" style="margin:0">Zoom</label><input id="ban-z" type="range" min="100" max="300" value="100"><output id="ban-oz">100 %</output></div>
+  <button id="ban-reset">Recentrer</button><button id="ban-no">Annuler</button><button id="ban-ok">Valider et envoyer sur Discord</button></div>
+</div></div>
 <div id="shot" hidden><div><span>Clic droit sur l'image, puis « Enregistrer l'image ».</span><button id="shot-x">Fermer</button></div><img alt="Article exporté"></div>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
@@ -279,6 +295,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
 <script src="communique.js"></script>
 <script src="annonces.js"></script>
 <script src="carte.js"></script>
+<script src="banniere.js"></script>
 <script src="discord.js"></script>
 <script src="app.js"></script>
 </body>
