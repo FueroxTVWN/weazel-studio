@@ -12,10 +12,10 @@ const DEMO = {id: 'edition-019', type: 'article', kicker: 'San Andreas', title: 
 
 const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // Les deux modèles d'image : même éditeur, mise en page différente
-const TYPES = {article: {M: PAGE, n: 3, tous: 'Mes articles', px: [2480, 3508]}, communique: {M: COMM, n: 2, tous: 'Mes communiqués', px: [1448, 1086]}};
+const TYPES = {article: {M: PAGE, n: 3, tous: 'Mes articles', px: [2480, 3508]}, communique: {M: COMM, n: 1, tous: 'Mes communiqués', px: [1448, 1086]}};
 const kind = a => TYPES[a.type] ? a.type : 'article';
 const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
-const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; return o; };
+const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (t === 'communique') o.p = [o.p.filter(Boolean).join(' ')]; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; return o; };
 let M = PAGE, art = clone(DEMO), L, img = null, imgKey = '', logo = null, zoom = 1, view = null;
 let db = null, assets = null, sample = null, downloads = null, desktop = null;
 let docs = [], dirty = false, saving = false, touched = false, ctl = null, focusKey = '';
@@ -30,7 +30,7 @@ function sync() {
   const same = [...k.options].find(o => o.value.toLowerCase() === art.kicker.trim().toLowerCase()); if (same) art.kicker = same.value;
   else if (art.kicker) { const o = new Option(art.kicker.toUpperCase(), art.kicker); o.dataset.old = 1; k.add(o); }
   for (const k in F) { const v = get(k) ?? ''; if (F[k].value !== v) F[k].value = v; }
-  F.p2.disabled = art.p.length < 3;
+  F.p1.disabled = art.p.length < 2; F.p2.disabled = art.p.length < 3;
   const p = art.photo; $('r-z').value = Math.round(p.z * 100); $('r-b').value = p.b; $('r-c').value = p.c; $('r-s').value = p.s;
   $('b-flip').setAttribute('aria-pressed', p.flip);
 }
@@ -172,7 +172,7 @@ $('b-red').onclick = () => paintTitle(true); $('b-black').onclick = () => paintT
 
 /* ---------- Texte de l'article ---------- */
 const clean = t => t.replace(/[\u200b\ufeff]/g, '').replace(/[ \t\u00a0]+/g, ' ').trim();
-function three(list, N = art.p.length) {             // regroupe en N (3 ou 2) paragraphes de longueur proche, sans couper une phrase
+function three(list, N = art.p.length) {             // regroupe en N (3 ou 1) paragraphes de longueur proche, sans couper une phrase
   if (list.length < N) { const s = list.join(' ').match(/[^.!?…]+[.!?…]+[»”"]*\s*|[^.!?…]+$/g) || []; if (s.length < N) return Array.from({length: N}, (_, i) => list[i] || ''); list = s.map(clean); }
   const tot = list.reduce((n, t) => n + t.length, 0), out = Array.from({length: N}, () => []); let n = 0, g = 0;
   list.forEach((t, i) => { const left = list.length - i; if (g < N - 1 && out[g].length && (n + t.length / 2 > tot * (g + 1) / N || left <= N - 1 - g)) g++; out[g].push(t); n += t.length; });
@@ -309,7 +309,7 @@ async function openWeazel(file) {
   let d; try { if (file.size > 40e6) throw 0; d = JSON.parse(await file.text()); if (d?.format !== 'weazel-studio' || !TYPES[d.doc?.type]) throw 0; } catch { return toast('Ce fichier n’est pas un fichier Weazel Studio.'); }
   const x = d.doc, txt = v => typeof v === 'string' ? v.slice(0, 20000) : '', num = (v, a, b, n) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : n, N = TYPES[x.type].n;
   const a = full({id: uid(), type: x.type, updated: Date.now(), kicker: txt(x.kicker), title: txt(x.title), author: txt(x.author), ed: txt(x.ed).slice(0, 12), src: txt(x.src), raw: x.raw === true,
-    date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : today(), p: Array.from({length: N}, (_, i) => txt(x.p?.[i])),
+    date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : today(), p: N === 1 ? [(Array.isArray(x.p) ? x.p : []).slice(0, 3).map(txt).filter(Boolean).join(' ')] : Array.from({length: N}, (_, i) => txt(x.p?.[i])),
     red: (Array.isArray(x.red) ? x.red : []).filter(r => Array.isArray(r) && r.length === 2).map(([s, e]) => [num(s, 0, 999, 0), num(e, 0, 999, 0)]).filter(([s, e]) => e > s).slice(0, 20)});
   const ph = x.photo || {}, keep = {x: num(ph.x, 0, 1, .5), y: num(ph.y, 0, 1, .5), z: num(ph.z, 1, 3, 1), flip: ph.flip === true, b: num(ph.b, 50, 150, 100), c: num(ph.c, 50, 150, 100), s: num(ph.s, 0, 200, 100)};
   if (ph.cut && typeof ph.cut === 'object') keep.cut = {x: num(ph.cut.x, 0, 1, 0), y: num(ph.cut.y, 0, 1, 0), w: num(ph.cut.w, .05, 1, 1)};
@@ -381,7 +381,7 @@ $('b-discord').onclick = () => sendDiscord();
 /* ---------- IA : uniquement les 3 paragraphes ---------- */
 const nums = t => (t.match(/\d+/g) || []);
 // Mesure une version d'un paragraphe : lignes occupées, remplissage de la dernière, chiffre inventé ou non
-function gauge(t, i, src) { const l = M.bodyLines(t, i); return {t, n: l.length, f: l[l.length - 1].w / M.COL, bad: nums(t).some(x => !src.includes(x))}; }
+function gauge(t, i, src) { const l = M.gauge ? null : M.bodyLines(t, i); return {t, ...(l ? {n: l.length, f: l[l.length - 1].w / M.COL} : M.gauge(t)), bad: nums(t).some(x => !src.includes(x))}; }
 // Meilleure combinaison : la page doit être pleine, peu importe quel paragraphe prend une ligne de plus
 function choose(pool, goal, cap) {
   let best = null;
@@ -408,10 +408,10 @@ Construction :
 - Paragraphe 2 : le déroulé et les détails concrets, les témoignages ou citations s'il y en a.
 - Paragraphe 3 : les suites, les conséquences, les réactions ou ce qui reste à éclaircir, avec une dernière phrase qui conclut l'article.
 - Chaque paragraphe apporte des éléments nouveaux : rien de ce qui est dit dans un paragraphe ne revient dans un autre.`,
-  communique: `Tu es chargé de communication du Weazel News, journal fictif de l'univers GTA (serveur de jeu de rôle). À partir des notes de l'auteur, tu écris en français un communiqué de presse de 2 paragraphes, à la longueur imposée par la maquette.
+  communique: `Tu es chargé de communication du Weazel News, journal fictif de l'univers GTA (serveur de jeu de rôle). À partir des notes de l'auteur, tu écris en français un communiqué de presse court, en un seul paragraphe, à la longueur imposée par la maquette.
 Construction :
-- Paragraphe 1 : l'annonce principale, claire dès la première phrase.
-- Paragraphe 2 : les précisions pratiques et la suite, sans revenir sur l'annonce.
+- La première phrase donne l'annonce, claire et complète. Les suivantes donnent seulement les précisions utiles (dates, conditions, reprise ou suite), puis le texte s'arrête.
+- Va à l'essentiel : la place est réduite. Si les notes sont longues, garde l'annonce, les dates et ce que le lecteur doit savoir ou faire.
 - Ton officiel, sobre et direct. Pas de formule d'appel ni de signature : elles sont déjà dans la maquette.`};
 const RULES = `Style :
 - Écris comme dans un vrai quotidien : phrases nettes et variées, verbes précis, détails concrets. Tu peux reformuler librement les notes de l'auteur pour les rendre meilleures, en gardant son point de vue.
@@ -444,7 +444,7 @@ async function fit(text) {
   await M.ready; if (ctl) return; const me = ctl = new AbortController(); busy(true); aiSay('Claude lit ton texte…', true); $('ai-msg').scrollIntoView({block: 'nearest'});
   try {
     sample = await sampleReady; if (!sample) throw {code: 'absent'};
-    const N = art.p.length, cap = M.layout(art, true).cap, goal = balance(M.GOAL, cap), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)), again = lastSrc === src ? [...art.p] : null;
+    const N = art.p.length, cap = M.gauge ? M.GOAL[0] : M.layout(art, true).cap, goal = balance(M.GOAL, cap), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)), again = lastSrc === src ? [...art.p] : null;
     const pool = Array.from({length: N}, () => []), full = () => pool.every(l => l.length); let best = null, round = 0;
     const word = t => M.width(PAGE.typo(t), M.S.body) / t.split(/\s+/).length * 1.03, unit = word(src);   // largeur moyenne d'un mot, espace compris
     const target = k => goal.map((n, i) => Math.round((n - .4) * M.COL / (best ? word(best.pick[i].t) : unit) * k));

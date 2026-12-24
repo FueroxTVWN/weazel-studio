@@ -2,22 +2,32 @@
 // Même mode d'emploi que mise-en-page.js, pour que l'éditeur traite les deux de la même façon.
 const COMM = (() => {
   const W = 1448, H = 1086, X = 51.2, COL = 1344.7, R = X + COL;
-  const Y0 = 458, LH = 40.8, MAXB = 950, SLOTS = 13, TIGHT = 1.6;      // première ligne, interligne, dernière ligne possible
+  // Un seul paragraphe : sa taille s'ajuste pour remplir la zone, entre le trait rouge (haut des lettres à TOP) et la signature (dernière ligne à MAXB)
+  const TOP = 427, MAXB = 944, BIG = 50, SMALL = 40, TIGHT = 1.6, LET = 50 / 34, CAPH = .727;
   const LIB = '"Liberation Sans",Arial,sans-serif', MON = 'Montserrat,sans-serif', INT = 'Inter,sans-serif';
-  const S = {kicker: [400, 23.93, 2.39, LIB], date: [400, 26, 2.6, LIB], redac: [700, 25, 1, MON], author: [700, 25, 1, MON], body: [400, 34, 0, INT], lettre: [900, 50, 0, INT]};
+  const S = {kicker: [400, 23.93, 2.39, LIB], date: [400, 26, 2.6, LIB], redac: [700, 25, 1, MON], author: [700, 25, 1, MON], body: [400, 47, 0, INT], lettre: [900, 50, 0, INT]};
   const C = {ghost: '#b5b5b5', red: '#f80000', kick: '#474b4d', lettre: '#ec0000', redac: '#ee1c3a', name: '#343434'};
-  const GHOST = {kicker: 'RUBRIQUE', title: 'Titre du communiqué', author: 'Ton nom', p0: 'Premier paragraphe', p1: 'Deuxième paragraphe'};
+  const GHOST = {kicker: 'RUBRIQUE', title: 'Titre du communiqué', author: 'Ton nom', p0: 'Texte du communiqué'};
   const {width, set, wrap, typo} = PAGE, img = n => { const i = new Image(); i.src = n; return i; };
   const top = img('communique-haut.png'), bottom = img('communique-bas.png');
   const ready = Promise.all([top.decode(), bottom.decode(), ...Object.values(S).concat([[800, 87, 0, MON]]).map(s => document.fonts.load(`${s[0]} ${s[1]}px ${s[3]}`, 'Aé'))]).catch(() => {});
 
-  const extra = t => t ? width(t[0], S.lettre) - width(t[0], S.body) : 0;    // place prise par la grande lettre rouge
-  const lines = (t, first) => { const l = wrap(t, S.body, COL, first ? extra(t) : 0, TIGHT); if (first && l.length) l[0].w += extra(t); return l; };
-  const bodyLines = (t, i) => lines(typo(t.replace(/\n/g, ' ')), i === 0);
+  const bodySt = s => [400, s, 0, INT], letSt = s => [900, s * LET, 0, INT];
+  function lines(t, s) { const x = t ? width(t[0], letSt(s)) - width(t[0], bodySt(s)) : 0, l = wrap(t, bodySt(s), COL, x, TIGHT); if (l.length) l[0].w += x; return l; }   // x : place prise par la grande lettre rouge
+  // Plus grande taille à laquelle le texte tient ; l'interligne prend le jeu qui reste
+  function size(t) {
+    let s = BIG, ls, y, cap;
+    for (;; s -= .5) { ls = lines(t, s); y = TOP + CAPH * LET * s; cap = Math.floor((MAXB - y) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
+    if (s < BIG && ls.length < cap) cap = ls.length;
+    const full = ls.length === cap, lh = full && cap > 1 ? Math.min(1.42 * s, (MAXB - y) / (cap - 1)) : 1.2 * s;
+    return {s, ls, y, cap, lh};
+  }
+  // Pour l'IA : nombre de lignes ramené à l'objectif (10 = la zone est pleine)
+  function gauge(t) { const z = size(typo(t.replace(/\n/g, ' '))); return {n: 10 + z.ls.length - z.cap, f: z.ls[z.ls.length - 1].w / COL}; }
   const date = iso => (iso || '').split('-').reverse().join('.');
 
   function layout(a, ghost) {
-    const L = {blocks: [], over: 0, count: [0, 0], fill: [0, 0], cap: SLOTS - 1};
+    const L = {blocks: [], over: 0, total: 0, cap: 0};
     const one = (key, t, x, y, st, color, off = 0) => { const b = {key, st, color, off, lines: [{s: 0, e: t.length, t, x, y, w: width(t, st)}]}; L.blocks.push(b); return b; };
     const k = (a.kicker || (ghost ? GHOST.kicker : '')).toUpperCase(); if (k) one('kicker', k, 50.8, 266.2, S.kicker, a.kicker ? C.kick : C.ghost);
     if (a.date) { const d = `[${date(a.date)}]`; one('date', d, 1400.3 - width(d, S.date), 267, S.date, C.kick); }
@@ -32,18 +42,16 @@ const COMM = (() => {
       L.blocks.push({key: 'title', st: st(s), color: a.title ? '#000' : C.ghost, off: 0, lines: ls});
     }
 
-    // Paragraphes justifiés, séparés d'une ligne vide
-    let y = Y0, n = 0;
-    a.p.forEach((raw, i) => {
-      const has = raw.trim(); if (!has && !ghost) return; const t = has ? typo(raw.replace(/\n/g, ' ')) : GHOST['p' + i]; if (n) y += LH;
-      const first = !n++ && has, ls = lines(t, first); if (has) { L.count[i] = ls.length; L.fill[i] = ls[ls.length - 1].w / COL; }
-      ls.forEach((l, j) => {
-        l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; l.big = first && j === 0; l.over = y > MAXB; if (l.over && has) L.over++; y += LH;
-        const sp = l.t.split(' ').length - 1; l.gap = sp && (j < ls.length - 1 || l.w > COL) ? (COL - l.w) / sp : 0; if (l.gap) l.w = COL;
+    // Le paragraphe, justifié
+    const raw = a.p.filter(t => t.trim()).join(' '), has = !!raw, t = has ? typo(raw.replace(/\n/g, ' ')) : ghost ? GHOST.p0 : '', z = size(t); L.cap = z.cap;
+    if (t) {
+      z.ls.forEach((l, j) => {
+        l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = z.y + j * z.lh; l.big = has && j === 0; l.over = j >= z.cap; if (l.over && has) L.over++;
+        const sp = l.t.split(' ').length - 1; l.gap = sp && (j < z.ls.length - 1 || l.w > COL) ? (COL - l.w) / sp : 0; if (l.gap) l.w = COL;
       });
-      L.blocks.push({key: 'p' + i, st: S.body, color: has ? '#000' : C.ghost, off: 0, lines: ls});
-    });
-    L.total = L.count[0] + L.count[1];
+      if (has) L.total = z.ls.length;
+      L.blocks.push({key: 'p0', st: bodySt(z.s), let: letSt(z.s), color: has ? '#000' : C.ghost, off: 0, lines: z.ls});
+    }
 
     // Signature
     const w1 = width('LA RÉDACTION', S.redac), nom = a.author || (ghost ? GHOST.author : ''), w2 = nom ? width(typo(nom), S.author) : 0;
@@ -53,7 +61,7 @@ const COMM = (() => {
   }
   // Position horizontale du n-ième caractère d'une ligne (grande lettre et espaces étirés compris)
   function px(b, l, n) {
-    let x = l.x, t = l.t.slice(0, n); if (l.big && n > 0) { x += width(t[0], S.lettre); t = t.slice(1); }
+    let x = l.x, t = l.t.slice(0, n); if (l.big && n > 0) { x += width(t[0], b.let); t = t.slice(1); }
     return x + width(t, b.st) + (l.gap ? l.gap * (l.t.slice(0, n).split(' ').length - 1) : 0);
   }
   function paint(c, k, a, L, {ghost}) {
@@ -62,11 +70,11 @@ const COMM = (() => {
     c.fillStyle = C.red; c.fillRect(50, 382.6, 140, 8.8); c.fillStyle = '#b5bbc2'; c.fillRect(L.bar, 1037.9, 1399 - L.bar, 2.2);
     for (const b of L.blocks) for (const l of b.lines) {
       const col = l.over && ghost ? '#e02020' : b.color; let i = 0;
-      if (l.big) { set(c, S.lettre); c.fillStyle = C.lettre; c.fillText(l.t[0], l.x, l.y); i = 1; }
+      if (l.big) { set(c, b.let); c.fillStyle = C.lettre; c.fillText(l.t[0], l.x, l.y); i = 1; }
       set(c, b.st); c.fillStyle = col;
       if (!l.gap) { c.fillText(l.t.slice(i), px(b, l, i), l.y); continue; }
       PAGE.spread(c, b, l, px, i);
     }
   }
-  return {W, H, PH: 0, COL, S, SHORT: 480, GOAL: [7, 5], layout, paint, bodyLines, width, typo, px, at: PAGE.atWith(px), hit: PAGE.hitWith(px), box: PAGE.box, ready};
+  return {W, H, PH: 0, COL, S, SHORT: 300, GOAL: [10], layout, paint, gauge, width, typo, px, at: PAGE.atWith(px), hit: PAGE.hitWith(px), box: PAGE.box, ready};
 })();
