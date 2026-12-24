@@ -34,9 +34,9 @@ const HOOK = (() => { try { const u = require('./discord.json').url; return /^ht
 const hook = () => !app.isPackaged && process.env.STUDIO_TEST_DISCORD || HOOK;
 async function discord(payload, files) {
   const url = hook(); if (!url) return 'absent'; if (!Array.isArray(files) || !files.length || files.length > 4) return 'discord';
-  const fd = new FormData(); const body = JSON.stringify({embeds: Array.isArray(payload?.embeds) ? payload.embeds.slice(0, 1) : [], allowed_mentions: {parse: []}}); if (body.length > 6000) return 'discord'; fd.append('payload_json', body);
+  const fd = new FormData(); const v2 = Array.isArray(payload?.components), body = JSON.stringify({...(v2 ? {flags: 1 << 15, components: payload.components.slice(0, 1)} : {embeds: Array.isArray(payload?.embeds) ? payload.embeds.slice(0, 1) : []}), allowed_mentions: {parse: []}}); if (body.length > 12000) return 'discord'; fd.append('payload_json', body);
   files.forEach((f, i) => fd.append(`files[${i}]`, new Blob([Buffer.from(f.data)], {type: /^[\w.+/-]+$/.test(f.type) ? f.type : 'application/octet-stream'}), String(f.name).replace(/[^\w.-]/g, '-').slice(0, 100)));
-  try { const r = await fetch(url + '?wait=true', {method: 'POST', body: fd, signal: AbortSignal.timeout(120000)}); return r.ok ? 'ok' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord'; }
+  try { const r = await fetch(url + '?wait=true&with_components=true', {method: 'POST', body: fd, signal: AbortSignal.timeout(120000)}); return r.ok ? 'ok' : r.status === 400 ? 'format' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord'; }
   catch { return 'reseau'; }
 }
 const API = !app.isPackaged && process.env.STUDIO_TEST_API || 'https://api.anthropic.com/v1/messages';

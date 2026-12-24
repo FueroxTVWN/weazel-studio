@@ -268,6 +268,7 @@ $('q').oninput = listDraw;
 $('b-lib').onclick = () => { const h = $('lib').hidden = !$('lib').hidden; $('b-lib').setAttribute('aria-expanded', !h); if (!h) { listDraw(); $('q').focus(); } };
 
 /* ---------- Export ---------- */
+const slugEd = () => (PAGE.ed3(art.ed) || 'sans-numero').replace(/[^A-Za-z0-9_-]+/g, '-');
 const baseName = () => art.type === 'communique' ? 'Weazel-News-Communique-' + (art.date || today()).split('-').reverse().join('-') : 'Weazel-News-Reportage-' + (PAGE.ed3(art.ed) || 'sans-numero').replace(/[^A-Za-z0-9_-]+/g, '-');
 const toBlob = (c, type, q) => new Promise((r, j) => c.toBlob(b => b ? r(b) : j({}), type, q));
 async function picture(k, type = 'image/png', q) { const c = document.createElement('canvas'); c.width = M.W * k; c.height = M.H * k; M.paint(c.getContext('2d'), k, art, M.layout(art, false), {img, logo}); return toBlob(c, type, q); }
@@ -332,14 +333,24 @@ async function macSend({payload, files}) {                          // Mac : l'a
   const args = ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '120', '--form-string', 'payload_json=' + JSON.stringify({...payload, allowed_mentions: {parse: []}})];
   try {
     for (const [i, f] of files.entries()) { const p = `${dir}/weazel-${stamp}-${i}-${f.name}`; await d.fs.writeFile(p, new Uint8Array(await f.blob.arrayBuffer())); tmp.push(p); args.push('-F', `files[${i}]=@${p};filename=${f.name};type=${f.blob.type || 'application/octet-stream'}`); }
-    args.push(window.WEAZEL_DISCORD);
+    args.push(window.WEAZEL_DISCORD + '?wait=true&with_components=true');
     const code = await new Promise((ok, no) => { const c = d.childProcess.spawn('/usr/bin/curl', args); let out = ''; c.stdout.on('data', x => { out += x; }); c.on('error', no); c.on('close', () => ok(out.trim())); });
-    if (!/^2\d\d$/.test(code)) throw {code: code === '413' ? 'lourd' : code === '429' ? 'limite' : code === '404' || code === '401' ? 'lien' : code === '000' ? 'reseau' : 'discord'};
+    if (!/^2\d\d$/.test(code)) throw {code: code === '400' ? 'format' : code === '413' ? 'lourd' : code === '429' ? 'limite' : code === '404' || code === '401' ? 'lien' : code === '000' ? 'reseau' : 'discord'};
   } finally { for (const p of tmp) d.fs.rm(p, {force: true}).catch(() => {}); }
 }
 const SENT = {lourd: 'Fichiers trop lourds pour Discord. Réduis la photo et réessaie.', limite: 'Discord demande d’attendre un peu. Réessaie dans une minute.', lien: 'Le lien Discord ne marche plus. Le webhook a peut-être été supprimé.', reseau: 'Pas de connexion à internet.', absent: 'L’envoi sur Discord n’est pas disponible ici.'};
-const md = t => String(t).replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
-function embed(image) {                                                // embed rouge : date, auteur, titre, édition, image
+const md = t => String(t).replace(/[*_~`|>\\[\]]/g, '\\$&').replace(/@/g, '@\u200b');
+// Un seul message (Components V2) : un cadre à barre rouge avec les infos, les images l'une sous l'autre, le fichier et le pied de page
+function bloc(images, file) {
+  const com = art.type === 'communique', title = art.title.replace(/\s*\n\s*/g, ' ').trim() || (com ? 'Communiqué de presse' : 'Sans titre'), text = content => ({type: 10, content});
+  const infos = ['📅 ' + PAGE.dateFr(art.date || today()), '✍️ ' + md(art.author.trim() || (com ? 'La Rédaction' : 'Weazel News')).slice(0, 300)]; if (!com) infos.push('🗞️ Édition N° ' + (PAGE.ed3(art.ed) || '—'));
+  return {flags: 1 << 15, components: [{type: 17, accent_color: 0xCC201B, components: [
+    text(`**${com ? 'WEAZEL NEWS · COMMUNIQUÉ DE PRESSE' : 'WEAZEL NEWS · ' + md(art.kicker || 'San Andreas').toUpperCase()}**`), text(`### 📰 ${md(title).slice(0, 1000)}\n${infos.join('  ·  ')}`),
+    ...images.map(([name, description]) => ({type: 12, items: [{media: {url: 'attachment://' + name}, description}]})),
+    {type: 13, file: {url: 'attachment://' + file}}, {type: 14},
+    text(`-# Weazel Studio · le fichier .weazel permet de le modifier · <t:${Math.floor(Date.now() / 1000)}:f>`)]}]};
+}
+function embed(image) {                                                // secours, si Discord refuse le cadre : embed rouge, puis un message par fichier
   const com = art.type === 'communique', title = art.title.replace(/\s*\n\s*/g, ' ').trim() || (com ? 'Communiqué de presse' : 'Sans titre');
   const fields = [{name: '📅 Date', value: PAGE.dateFr(art.date || today()), inline: true}, {name: '✍️ Auteur', value: md(art.author.trim() || (com ? 'La Rédaction' : 'Weazel News')).slice(0, 1000), inline: true}];
   if (!com) fields.push({name: '🗞️ Édition', value: 'N° ' + (PAGE.ed3(art.ed) || '—'), inline: true});
@@ -365,14 +376,16 @@ async function sendDiscord(force) {
   try {
     let pic = await picture(1), ext = 'png'; if (pic.size > 7.5e6) { pic = await picture(1, 'image/jpeg', .92); ext = 'jpg'; }        // Discord refuse les fichiers trop lourds
     const name = baseName() + '.' + ext, doc = {name: baseName() + '.weazel', blob: await weazelFile()};
-    // Discord met les pièces jointes au-dessus de l'embed : un message par élément pour garder l'ordre embed, bannière, fichier
+    const fBan = ban && {name: 'Weazel-News-Banniere-' + slugEd() + (ban.type === 'image/png' ? '.png' : '.jpg'), blob: ban.blob}, fCut = cut && {name: 'Weazel-News-Image-' + slugEd() + '.jpg', blob: cut.blob}, all = [[{name, blob: pic}, isArt ? 'Article de presse' : 'Communiqué de presse'], [fBan, 'Bannière'], [fCut, 'Photo']].filter(([f]) => f);
+    const done = ban ? 'Envoyé sur Discord : article, bannière, image et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.';
+    try { await send({payload: bloc(all.map(([f, d]) => [f.name, d]), doc.name), files: [...all.map(([f]) => f), doc]}); return toast(done); } catch (e) { if (e?.code !== 'format') throw e; }
     await send({payload: embed(name), files: [{name, blob: pic}]}); let step = 1;
     try {
-      if (ban) { await send({payload: {}, files: [{name: 'Weazel-News-Banniere-' + PAGE.ed3(art.ed) + (ban.type === 'image/png' ? '.png' : '.jpg'), blob: ban.blob}]}); step = 2; }
-      if (cut) { await send({payload: {}, files: [{name: 'Weazel-News-Image-' + PAGE.ed3(art.ed) + '.jpg', blob: cut.blob}]}); step = 3; }
+      if (fBan) { await send({payload: {}, files: [fBan]}); step = 2; }
+      if (fCut) { await send({payload: {}, files: [fCut]}); step = 3; }
       await send({payload: {}, files: [doc]});
     } catch (e) { throw {...e, part: ['', 'le fichier .weazel', 'la bannière, l’image et le fichier .weazel', 'l’image et le fichier .weazel', 'le fichier .weazel'][ban ? step + 1 : 1]}; }
-    toast(ban ? 'Envoyé sur Discord : article, bannière, image et fichier .weazel.' : 'Envoyé sur Discord, avec le fichier .weazel pour le modifier plus tard.');
+    toast(done);
   } catch (e) { toast(e?.part ? `L’article est parti, mais pas ${e.part}. ${SENT[e.code] || 'Réessaie l’envoi.'}` : SENT[e?.code] || 'L’envoi sur Discord a échoué. Réessaie.'); }
   finally { sending = b.disabled = false; b.lastElementChild.innerHTML = 'Envoyer<span class="wide"> sur Discord</span>'; }
 }
