@@ -10,14 +10,21 @@ const COMM = (() => {
   const GHOST = {kicker: 'RUBRIQUE', title: 'Titre du communiqué', author: 'Ton nom', p0: 'Texte du communiqué'};
   const {width, set, wrap, typo} = PAGE, img = n => { const i = new Image(); i.src = n; return i; };
   const top = img('communique-haut.png'), bottom = img('communique-bas.png');
-  const ready = Promise.all([top.decode(), bottom.decode(), ...Object.values(S).concat([[800, 87, 0, MON]]).map(s => document.fonts.load(`${s[0]} ${s[1]}px ${s[3]}`, 'Aé'))]).catch(() => {});
+  const ready = Promise.all([top.decode(), bottom.decode(), ...Object.values(S).concat([[800, 87, 0, MON], [700, 43, 0, INT]]).map(s => document.fonts.load(`${s[0]} ${s[1]}px ${s[3]}`, 'Aé'))]).catch(() => {});
 
   const bodySt = s => [400, s, 0, INT], letSt = s => [900, s * LET, 0, INT];
-  function lines(t, s) { const x = t ? width(t[0], letSt(s)) - width(t[0], bodySt(s)) : 0, l = wrap(t, bodySt(s), COL, x, TIGHT); if (l.length) l[0].w += x; return l; }   // x : place prise par la grande lettre rouge
+  const boldSt = s => [700, s, 0, INT];
+  // Passages en valeur : gras = [[début, fin, 'n' (noir) ou 'r' (rouge)], …]. Découpe [a, b[ en morceaux de même style
+  function runs(gras, a, b) {
+    const out = []; let i = a; for (const [s, e, k] of gras) { const x = Math.max(s, a), y = Math.min(e, b); if (y <= x) continue; if (x > i) out.push([i, x, '']); out.push([x, y, k]); i = y; }
+    if (i < b) out.push([i, b, '']); return out;
+  }
+  const span = (t, gras, s, a, b) => gras.length ? runs(gras, a, b).reduce((w, [i, j, k]) => w + width(t.slice(i, j), k ? boldSt(s) : bodySt(s)), 0) : width(t.slice(a, b), bodySt(s));
+  function lines(t, s, gras) { const x = t ? width(t[0], letSt(s)) - span(t, gras, s, 0, 1) : 0, l = wrap(t, bodySt(s), COL, x, TIGHT, gras.length ? (a, b) => span(t, gras, s, a, b) : null); if (l.length) l[0].w += x; return l; }   // x : place prise par la grande lettre rouge
   // Plus grande taille à laquelle le texte tient ; l'interligne prend le jeu qui reste
-  function size(t) {
+  function size(t, gras = []) {
     let s = BIG, ls, y, cap;
-    for (;; s -= .5) { ls = lines(t, s); y = TOP + CAPH * LET * s; cap = Math.floor((MAXB - y) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
+    for (;; s -= .5) { ls = lines(t, s, gras); y = TOP + CAPH * LET * s; cap = Math.floor((MAXB - y) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
     if (s < BIG && ls.length < cap) cap = ls.length;
     const full = ls.length === cap, lh = full && cap > 1 ? Math.min(1.42 * s, (MAXB - y) / (cap - 1)) : 1.2 * s;
     return {s, ls, y, cap, lh};
@@ -43,14 +50,14 @@ const COMM = (() => {
     }
 
     // Le paragraphe, justifié
-    const raw = a.p.filter(t => t.trim()).join(' '), has = !!raw, t = has ? typo(raw.replace(/\n/g, ' ')) : ghost ? GHOST.p0 : '', z = size(t); L.cap = z.cap;
+    const raw = a.p.filter(t => t.trim()).join(' '), has = !!raw, t = has ? typo(raw.replace(/\n/g, ' ')) : ghost ? GHOST.p0 : '', gras = has && a.gras || [], z = size(t, gras); L.cap = z.cap;
     if (t) {
       z.ls.forEach((l, j) => {
         l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = z.y + j * z.lh; l.big = has && j === 0; l.over = j >= z.cap; if (l.over && has) L.over++;
         const sp = l.t.split(' ').length - 1; l.gap = sp && (j < z.ls.length - 1 || l.w > COL) ? (COL - l.w) / sp : 0; if (l.gap) l.w = COL;
       });
       if (has) L.total = z.ls.length;
-      L.blocks.push({key: 'p0', st: bodySt(z.s), let: letSt(z.s), color: has ? '#000' : C.ghost, off: 0, lines: z.ls});
+      L.blocks.push({key: 'p0', st: bodySt(z.s), let: letSt(z.s), text: t, gras, color: has ? '#000' : C.ghost, off: 0, lines: z.ls});
     }
 
     // Signature
@@ -62,7 +69,7 @@ const COMM = (() => {
   // Position horizontale du n-ième caractère d'une ligne (grande lettre et espaces étirés compris)
   function px(b, l, n) {
     let x = l.x, t = l.t.slice(0, n); if (l.big && n > 0) { x += width(t[0], b.let); t = t.slice(1); }
-    return x + width(t, b.st) + (l.gap ? l.gap * (l.t.slice(0, n).split(' ').length - 1) : 0);
+    return x + (b.gras?.length ? span(b.text, b.gras, b.st[1], l.s + (l.big && n > 0 ? 1 : 0), l.s + n) : width(t, b.st)) + (l.gap ? l.gap * (l.t.slice(0, n).split(' ').length - 1) : 0);
   }
   function paint(c, k, a, L, {ghost}) {
     c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.imageSmoothingQuality = 'high'; c.textBaseline = 'alphabetic';
@@ -71,6 +78,13 @@ const COMM = (() => {
     for (const b of L.blocks) for (const l of b.lines) {
       const col = l.over && ghost ? '#e02020' : b.color; let i = 0;
       if (l.big) { set(c, b.let); c.fillStyle = C.lettre; c.fillText(l.t[0], l.x, l.y); i = 1; }
+      if (b.gras?.length) {                          // mot par mot et style par style
+        for (const [p, q, g] of runs(b.gras, l.s + i, l.s + l.t.length)) for (let u = p, v; u < q; u = v + 1) {
+          v = l.gap ? b.text.indexOf(' ', u) : q; if (v < 0 || v > q) v = q; if (v <= u) continue;
+          const x = px(b, l, u - l.s); set(c, g ? boldSt(b.st[1]) : b.st); c.fillStyle = g === 'r' && col === b.color ? C.lettre : col; c.fillText(b.text.slice(u, v), x, l.y);
+        }
+        continue;
+      }
       set(c, b.st); c.fillStyle = col;
       if (!l.gap) { c.fillText(l.t.slice(i), px(b, l, i), l.y); continue; }
       PAGE.spread(c, b, l, px, i);

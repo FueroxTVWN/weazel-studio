@@ -20,10 +20,10 @@ const PAGE = (() => {
   const typo = t => t.replace(/'/g, '’').replace(/ (?=[?!:;»%€$])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/(\d) (?=h\b|\d{3}\b)/g, '$1\u00a0');
 
   // Coupe un texte en lignes ; chaque ligne garde ses positions dans le texte d'origine
-  function wrap(text, st, max, first = 0, tight = 0) {     // first : place déjà prise sur la première ligne ; tight : espaces resserrables (texte justifié)
+  function wrap(text, st, max, first = 0, tight = 0, mes = null) {     // mes : mesure à part (texte en partie gras) ; first : place déjà prise sur la première ligne ; tight : espaces resserrables (texte justifié)
     set(m, st);
     const out = []; let s = 0;
-    const w = (a, b) => m.measureText(text.slice(a, b).replace(/[ \n]+$/, '')).width;
+    const w = (a, b) => { const t = text.slice(a, b).replace(/[ \n]+$/, ''); return mes ? mes(a, a + t.length) : m.measureText(t).width; };
     while (s <= text.length) {
       let nl = text.indexOf('\n', s); if (nl < 0) nl = text.length;
       let a = s;

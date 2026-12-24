@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:"Weazel Sans";font-weight:400;src:url(texgyreheros-regular.otf)}@font-face{font-family:"Weazel Sans";font-weight:700;src:url(texgyreheros-bold.otf)}
-@font-face{font-family:Inter;font-weight:400;src:url(inter-latin-400-normal.woff2)}@font-face{font-family:Inter;font-weight:900;src:url(inter-latin-900-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(inter-latin-400-normal.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(inter-latin-700-normal.woff2)}@font-face{font-family:Inter;font-weight:900;src:url(inter-latin-900-normal.woff2)}
 @font-face{font-family:Montserrat;font-weight:700;src:url(montserrat-latin-700-normal.woff2)}@font-face{font-family:Montserrat;font-weight:800;src:url(montserrat-latin-800-normal.woff2)}
 @font-face{font-family:"Liberation Sans";src:url(liberation-sans.woff2)}
 :root{color-scheme:light dark;--desk:light-dark(#cdc4b7,#131111);--panel:light-dark(#fffdf9,#1e1b1b);--field:light-dark(#fff,#2a2626);--ink:light-dark(#201d1d,#f4ece0);--soft:light-dark(#645c55,#b3a89c);--line:light-dark(#ddd3c5,#3a3434);--red:#cc201b;--redtx:light-dark(#b81813,#ff7a70);--ok:light-dark(#2f6b3a,#8fd19b)}
@@ -35,9 +35,9 @@ header img{height:26px;display:block}
 header #b-mode{width:38px;padding:0;display:grid;place-items:center}#b-mode svg{width:20px;height:20px;fill:none}#b-mode.sombre .lune,#b-mode:not(.sombre) .soleil{display:none}
 nav{display:flex;gap:2px;padding:3px;border-radius:10px;background:#000}
 nav a{padding:0 14px;line-height:32px;border-radius:7px;color:#d8cec2;text-decoration:none;font-weight:500}nav a:hover{color:#fff}nav a[aria-current]{background:#faf3e8;color:#201d1d;font-weight:700}
-.v-annonce header>:is(#b-discord,#b-lib,#b-new,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
+.v-annonce header>:is(#b-discord,#status,.split),.v-annonce main,body:not(.v-annonce) #ann{display:none!important}
 .t-article:not(.v-annonce):not(.v-dir) header>.split{display:none!important}
-.v-dir header>:is(#b-discord,#b-ia,#b-lib,#b-new,#status,.split),.v-dir main,.v-dir #ann,body:not(.v-dir) #dir{display:none!important}
+.v-dir header>:is(#b-discord,#b-ia,#status,.split),.v-dir main,.v-dir #ann,body:not(.v-dir) #dir{display:none!important}
 .nav-dir{margin-left:6px}.nav-dir a{display:flex;align-items:center;gap:6px}.nav-dir svg{width:15px;height:15px}#t-direction.ouvert .anse{d:path("M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2")}
 header .sp{flex:1;app-region:drag;-webkit-app-region:drag;align-self:stretch}
 header button:not(.main){background:#332e2e;border-color:#4a4343;color:#fff}
@@ -48,15 +48,13 @@ header button:not(.main):hover{border-color:#8d8279}
 .split select option{color:#201d1d;background:#fff}
 @media(max-width:980px){header{gap:7px}nav a{padding:0 10px}header button{padding:0 11px}.wide{display:none}.slim{display:inline!important}#status{display:none}}
 .slim{display:none}nav,nav a,header button{flex:none;white-space:nowrap}
-.v-communique .only-a{display:none!important}.v-communique #panel section:nth-last-of-type(2){border:0}
+.v-communique .only-a,body:not(.v-communique) .only-c{display:none!important}.v-communique #panel section:nth-last-of-type(2){border:0}
 @media(max-width:640px){header{flex-wrap:wrap;gap:8px;padding:8px 12px}#status{display:none}header img{height:22px}}
 </style>
 <header>
   <picture><source media="(max-width:980px)" srcset="w.png"><img src="logo-clair.png" alt="Weazel News"></picture>
   <nav aria-label="Outils"><a href="#article" id="t-article">Article</a><a href="#communique" id="t-communique">Communiqué</a><a href="#annonce" id="t-annonce">Annonce</a></nav>
   <nav aria-label="Direction" class="nav-dir"><a href="#direction" id="t-direction"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path class="anse" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Direction</a></nav>
-  <button id="b-lib" aria-expanded="false" aria-controls="lib"><span id="lib-n" class="wide">Mes articles</span><span class="slim">Liste</span></button>
-  <button id="b-new">Nouveau</button>
   <span id="status" role="status"></span>
   <span class="sp"></span>
   <button id="b-install" hidden>Installer l'app</button>
@@ -66,7 +64,7 @@ header button:not(.main):hover{border-color:#8d8279}
 </header>
 
 <style>
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-height:0;position:relative}
+main{--side:clamp(210px,20vw,290px);display:grid;grid-template-columns:var(--side) minmax(0,1fr) minmax(290px,clamp(290px,27vw,400px));min-height:0;position:relative}
 #desk{overflow:auto;padding:24px;display:grid;place-items:start center;min-height:0;position:relative}
 #sheet{position:relative;box-shadow:0 2px 4px #0003,0 18px 40px #0004;background:#faf3e8;flex:none;touch-action:pan-y}
 #cv{display:block;width:100%;height:100%}
@@ -74,12 +72,18 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
 #over i{position:absolute;background:#cc201b33}
 #over b{position:absolute;width:2px;margin-left:-1px;background:#cc201b;animation:bl 1.05s steps(1) infinite}@keyframes bl{50%{opacity:0}}
 #zones i{position:absolute;border-radius:4px;outline:1.5px solid #cc201b88;outline-offset:3px}
-#zoom{position:absolute;left:16px;bottom:16px;display:flex;gap:4px;padding:4px;background:var(--panel);border-radius:10px;box-shadow:0 2px 10px #0003}
+#zoom{position:absolute;left:calc(var(--side) + 16px);bottom:16px;display:flex;gap:4px;padding:4px;background:var(--panel);border-radius:10px;box-shadow:0 2px 10px #0003}
 #zoom button{border:0;min-width:36px;background:none;padding:0 10px}#zoom button:hover{background:var(--line)}
 #drop{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:#201d1de0;color:#fff;font-size:22px;font-weight:700;text-align:center;padding:20px;pointer-events:none}
 @media(max-width:640px){body{overflow:auto;display:block;height:auto}main{display:block}#desk{padding:16px;max-height:none;overflow:visible}#zoom{display:none}}
 </style>
 <main>
+  <aside id="lib" aria-labelledby="lib-n">
+    <div class="tete"><h2><span id="lib-n">Articles</span><span id="lib-c"></span></h2><button id="b-new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+    <div class="cherche"><input id="q" type="search" placeholder="Chercher" aria-label="Chercher"></div>
+    <div id="list"></div>
+    <div class="pied"><button id="b-open">Ouvrir un fichier .weazel</button><input id="i-doc" type="file" accept=".weazel" hidden></div>
+  </aside>
   <section id="desk" aria-label="Aperçu de l'article">
     <div id="sheet"><canvas id="cv" role="img" aria-label="Aperçu de l'article"></canvas><div id="zones"></div><div id="over"></div></div>
   </section>
@@ -128,6 +132,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
     #b-red,#b-black{flex:1;color:#fff;font-weight:700;letter-spacing:.04em}
     #b-red{background:#cc201b;border-color:#cc201b}#b-black{background:#201d1d;border-color:light-dark(#201d1d,#6b6262)}
     #b-red:hover{background:#b01a16}#b-black:hover{background:#3a3535}
+    #val button{flex:1 1 auto;padding:0 10px;font-size:14px}#val [data-k=n]{background:#201d1d;border-color:#201d1d;color:#fff}#val [data-k=n]:hover{background:#3a3535}#val [data-k=r]{background:var(--red);border-color:var(--red);color:#fff}#val [data-k=r]:hover{background:#b01a16}
     #f-src{min-height:190px;max-height:32vh;overflow-y:auto}
     #b-fit{flex:1;min-height:44px;font-size:15px}
     #ai-msg{font-size:14px;margin:10px 0 0}#ai-msg.wait::after{content:"";display:inline-block;width:11px;height:11px;margin-left:8px;border:2px solid var(--line);border-top-color:var(--red);border-radius:50%;animation:tr .8s linear infinite;vertical-align:-1px}@keyframes tr{to{transform:rotate(1turn)}}
@@ -142,6 +147,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
       <textarea id="f-src" lang="fr" spellcheck="true" aria-label="Texte" placeholder="Colle ou écris ton texte ici, même en vrac. L'IA le met à la bonne taille."></textarea>
       <div class="bar"><button id="b-fit" class="main">Adapter mon texte</button><button id="b-stop" hidden>Arrêter</button><button id="b-text">Importer un fichier</button><input id="i-text" type="file" accept=".txt,.md,.docx,text/plain" hidden></div>
       <p id="ai-msg" role="status" hidden></p>
+      <div class="only-c" style="margin-top:14px"><label>Mettre en valeur</label>
+        <div class="bar" id="val" style="margin:0"><button data-k="">Normal</button><button data-k="n" title="Ctrl+B"><b>GRAS NOIR</b></button><button data-k="r"><b>GRAS ROUGE</b></button></div>
+        <p class="hint">Sélectionne des mots sur la page avec la souris, puis choisis un style.</p></div>
       <p class="hint">Pour retoucher un mot, clique directement sur la page.</p>
       <div id="paras"><textarea id="f-p0" aria-label="Paragraphe 1" lang="fr"></textarea><textarea id="f-p1" aria-label="Paragraphe 2" lang="fr"></textarea><textarea id="f-p2" aria-label="Paragraphe 3" lang="fr"></textarea></div>
     </section>
@@ -153,24 +161,25 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,400px);min-he
   </div>
 
   <style>
-  #lib{position:absolute;z-index:5;left:0;top:0;bottom:0;width:min(340px,100%);background:var(--panel);border-right:1px solid var(--line);box-shadow:8px 0 30px #0003;padding:16px;display:flex;flex-direction:column;gap:12px}
-  #list{overflow-y:auto;margin:0 -8px;padding:0 8px;flex:1}
-  .it{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px;border-radius:10px;border-bottom:1px solid var(--line)}
-  .it.on{background:light-dark(#f4eadb,#2f2828)}
-  .it .open{grid-column:1/-1;all:unset;cursor:pointer;grid-column:1/-1;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.it .open:focus-visible{outline:2px solid #e9554f}
-  .it span{font-size:13px;color:var(--soft);align-self:center}
-  .it div{display:flex;gap:4px}.it div button{min-height:28px;padding:0 8px;font-size:13px}
-  .it .sure{background:var(--red);color:#fff;border-color:var(--red)}
+  #lib{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  #lib .tete{display:flex;align-items:center;gap:8px;padding:14px 12px 10px 16px}#lib .tete h2{margin:0;flex:1;font-size:17px}#lib-c{color:var(--soft);font-weight:400;font-size:14px;margin-left:6px}
+  #b-new{width:34px;height:34px;min-height:34px!important;padding:0;display:grid;place-items:center;background:var(--red);border-color:var(--red);color:#fff}#b-new:hover{background:#b01a16}#b-new svg{width:18px;height:18px}
+  #lib .cherche{padding:0 12px 10px}#q{min-height:36px}
+  #list{flex:1;overflow-y:auto;padding:0 8px 8px;min-height:0}#list>p{color:var(--soft);font-size:14px;padding:4px 8px;margin:0}
+  .it{position:relative;border-radius:9px;margin-bottom:2px}.it:hover{background:light-dark(#f6efe4,#262222)}.it.on{background:light-dark(#f1e5d4,#332b2b)}
+  .it.on::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--red)}
+  .it .open{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:10px 38px 10px 13px;border-radius:9px}.it .open:focus-visible{outline:2px solid #e9554f;outline-offset:-2px}
+  .it .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.it .t.vide{color:var(--soft);font-weight:400}
+  .it .m{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:12.5px;color:var(--soft);white-space:nowrap}.it .m b{color:var(--ink);background:light-dark(#e9dece,#3f3737);border-radius:5px;padding:1px 6px;font-size:12px;font-variant-numeric:tabular-nums}.it .m i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+  .it .plus{position:absolute;right:5px;top:7px;width:30px;height:30px;min-height:30px!important;padding:0;display:grid;place-items:center;border-color:transparent;background:none;color:var(--soft)}.it .plus:is(:hover,[aria-expanded=true]){background:var(--field);border-color:var(--line);color:var(--ink)}.it .plus svg{width:16px;height:16px}
+  #lib .pied{padding:10px 12px 12px;border-top:1px solid var(--line)}#b-open{width:100%;font-size:14px}
+  #it-menu{position:fixed;z-index:15;width:190px;padding:5px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0005;display:grid;gap:2px}#it-menu button{border:0;background:none;text-align:left;font-size:14px}#it-menu button:hover{background:var(--line)}#it-menu #m-del{color:var(--redtx)}#it-menu #m-del.sure{background:var(--red);color:#fff}
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;background:#201d1d;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 6px 24px #0006;max-width:min(560px,92vw);display:flex;gap:14px;align-items:center}
   #toast button{background:none;border:1px solid #fff6;color:#fff;min-height:32px}
   #shot{position:fixed;inset:0;z-index:30;background:#131111ee;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;padding:16px;justify-items:center;color:#fff}#shot img{max-height:100%;max-width:100%;object-fit:contain}#shot div{display:flex;gap:12px;align-items:center}#shot button{color:#201d1d;background:#fff}
-  @media(max-width:640px){#lib{position:fixed}}
+  @media(max-width:640px){#lib{border:0;border-bottom:1px solid var(--line);max-height:320px}}
   </style>
-  <aside id="lib" hidden aria-label="Mes documents">
-    <input id="q" type="search" placeholder="Chercher" aria-label="Chercher">
-    <div id="list"></div>
-    <button id="b-open">Ouvrir un fichier .weazel</button><input id="i-doc" type="file" accept=".weazel" hidden>
-  </aside>
+  <div id="it-menu" hidden><button id="m-dup">Dupliquer</button><button id="m-del">Supprimer</button></div>
   <div id="drop" hidden>Dépose ta photo, ton texte ou un fichier .weazel</div>
 </main>
 

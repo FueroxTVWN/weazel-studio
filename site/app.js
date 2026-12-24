@@ -8,14 +8,14 @@ const DEMO = {id: 'edition-019', type: 'article', kicker: 'San Andreas', title: 
   p: ['La San Andreas Highway Patrol avait donné rendez-vous aux habitants samedi 28 novembre à 22 h, au pénitencier de Bolingbroke. Parmi les participants à cette nouvelle Ride SAHP, il y avait des motards et des passionnés, mais aussi de simples curieux venus passer la soirée avec eux. Après ce premier rassemblement, direction le tarmac de Cayo Perico, où les activités attendaient le groupe.',
     'Sur l’île, les amateurs de sensations fortes pouvaient tenter un saut en parachute, prendre le départ d’une course de jet-ski ou monter sur le ring de boxe. Le programme faisait aussi une place à la musique et aux jeux. Un blind test invitait les participants à reconnaître des morceaux, tandis qu’un quiz de culture générale leur permettait de mettre leurs connaissances à l’épreuve. Chacun pouvait ainsi choisir les animations qui lui plaisaient.',
     'Une fête à Velora Beach a prolongé la soirée. Pour les habitants, la Ride offrait aussi l’occasion de rencontrer les agents de la SAHP en dehors des interventions et des patrouilles. Du rendez-vous à Bolingbroke aux animations sur l’île, la participation du public a donné à cette édition son caractère convivial et réuni un cercle bien plus large que celui des seuls passionnés de moto.'],
-  raw: false, photo: {...PHOTO, src: 'photo-019.jpg'}, updated: 0};
+  raw: false, gras: [], photo: {...PHOTO, src: 'photo-019.jpg'}, updated: 0};
 
 const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // Les deux modèles d'image : même éditeur, mise en page différente
-const TYPES = {article: {M: PAGE, n: 3, tous: 'Mes articles', px: [2480, 3508]}, communique: {M: COMM, n: 1, tous: 'Mes communiqués', px: [1448, 1086]}};
+const TYPES = {article: {M: PAGE, n: 3, tous: 'Articles', neuf: 'Nouvel article', px: [2480, 3508]}, communique: {M: COMM, n: 1, tous: 'Communiqués', neuf: 'Nouveau communiqué', px: [1448, 1086]}};
 const kind = a => TYPES[a.type] ? a.type : 'article';
-const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
-const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (t === 'communique') o.p = [o.p.filter(Boolean).join(' ')]; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; return o; };
+const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], gras: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
+const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (t === 'communique') o.p = [o.p.filter(Boolean).join(' ')]; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; if (!Array.isArray(o.gras)) o.gras = []; return o; };
 let M = PAGE, art = clone(DEMO), L, img = null, imgKey = '', logo = null, zoom = 1, view = null;
 let db = null, assets = null, sample = null, downloads = null, desktop = null;
 let docs = [], dirty = false, saving = false, touched = false, ctl = null, focusKey = '';
@@ -52,7 +52,7 @@ function render() {
   const w = fitWidth() * zoom, dpr = Math.min(2, devicePixelRatio || 1), pw = Math.round(Math.min(2480, w * dpr));
   sheet.style.width = w + 'px'; sheet.style.height = w * M.H / M.W + 'px';
   if (cv.width !== pw) { cv.width = pw; cv.height = Math.round(pw * M.H / M.W); }
-  const shown = ghostP ? {...art, p: ghostP} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Proposer une autre version' : 'Adapter mon texte';
+  const shown = ghostP ? {...art, p: ghostP, gras: []} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Proposer une autre version' : 'Adapter mon texte';
   G = balance(M.GOAL, L.cap);
   M.paint(cv.getContext('2d'), pw / M.W, shown, L, {img, logo, ghost: true});
   const real = M.layout(shown, false), used = real.total, cap = L.cap;
@@ -145,18 +145,25 @@ const setZoom = z => { zoom = Math.min(4, Math.max(.5, z)); draw(); };
 $('z-in').onclick = () => setZoom(zoom * 1.25); $('z-out').onclick = () => setZoom(zoom / 1.25); $('z-fit').onclick = () => setZoom(1);
 
 /* ---------- Saisie ---------- */
+function follow(list, old, v) {                     // la couleur ou le gras suit le texte quand on tape avant ou dedans
+  let a = 0; while (a < old.length && a < v.length && old[a] === v[a]) a++;
+  let z = 0; while (z < old.length - a && z < v.length - a && old[old.length - 1 - z] === v[v.length - 1 - z]) z++;
+  const end = old.length - z, d = v.length - old.length, mv = (i, isEnd) => i < a || (i === a && !isEnd && a < end) ? i : i >= end && !(isEnd && i === a && a === end && d > 0 && v[a] === ' ') ? i + d : a;
+  return list.map(([s, e, ...k]) => [mv(s, false), mv(e, true), ...k]).filter(([s, e]) => e > s);
+}
+function setP(p) {                                  // texte réécrit : le gras reste sur les passages qu'on y retrouve tels quels
+  const was = art.p[0] || '', now = p[0] || '', n = art.gras.length; art.p = p; let at = 0;
+  art.gras = art.gras.map(([s, e, k]) => { const t = was.slice(s, e); let i = now.indexOf(t, at); if (i < 0) i = now.indexOf(t); if (i < 0) return null; at = i + t.length; return [i, i + t.length, k]; }).filter(Boolean).sort((x, y) => x[0] - y[0]).filter((x, i, l) => !i || x[0] >= l[i - 1][1]);
+  return n - art.gras.length;
+}
 for (const k in F) {
   const f = F[k];
   f.addEventListener('focus', () => { focusKey = k; });
   f.addEventListener('input', () => {
     mark(k, 1); const old = get(k), v = f.value;
-    if (k === 'title') {                            // le rouge suit le texte quand on tape avant ou dedans
-      let a = 0; while (a < old.length && a < v.length && old[a] === v[a]) a++;
-      let z = 0; while (z < old.length - a && z < v.length - a && old[old.length - 1 - z] === v[v.length - 1 - z]) z++;
-      const end = old.length - z, d = v.length - old.length, mv = (i, isEnd) => i < a || (i === a && !isEnd && a < end) ? i : i >= end && !(isEnd && i === a && a === end && d > 0 && v[a] === ' ') ? i + d : a;
-      art.red = art.red.map(([s, e]) => [mv(s, false), mv(e, true)]).filter(([s, e]) => e > s);
-    }
-    put(k, v); if (k === 'src' && art.raw) { art.p = three(chunks(v)); sync(); } change();
+    if (k === 'title') art.red = follow(art.red, old, v);
+    if (k === 'p0' && art.gras.length) art.gras = follow(art.gras, old, v);
+    put(k, v); if (k === 'src' && art.raw) { const was = art.p[0]; art.p = three(chunks(v)); art.gras = follow(art.gras, was, art.p[0]); sync(); } change();
   });
 }
 F.ed.addEventListener('change', () => { const v = PAGE.ed3(art.ed); if (v !== art.ed) { mark('ed', 1); art.ed = v; sync(); change(); } });   // 20 devient 020 dans le champ aussi
@@ -169,6 +176,18 @@ function paintTitle(red) {                          // ROUGE ou NOIR sur les mot
   art.red = []; for (let i = 0, a = -1; i <= on.length; i++) { if (on[i] && a < 0) a = i; if (!on[i] && a >= 0) { art.red.push([a, i]); a = -1; } } change();
 }
 $('b-red').onclick = () => paintTitle(true); $('b-black').onclick = () => paintTitle(false);
+
+// Communiqué : passages en gras noir ou rouge
+function emphasize(k) {
+  let s = F.p0.selectionStart, e = F.p0.selectionEnd; const t = art.p[0];
+  if (focusKey === 'src') { const q = clean(F.src.value.slice(F.src.selectionStart, F.src.selectionEnd).replace(/\s*\n\s*/g, ' ')); s = q ? t.indexOf(q) : -1; e = s < 0 ? s : s + q.length; }
+  while (s < e && /\s/.test(t[s])) s++; while (e > s && /\s/.test(t[e - 1])) e--;
+  if (s < 0 || s === e) return toast('Sélectionne d’abord des mots du texte sur la page.');
+  const on = Array(t.length).fill(''); for (const [a, b, c] of art.gras) on.fill(c, a, b); if (k && on.slice(s, e).every(c => c === k)) k = '';
+  mark('gras'); on.fill(k, s, e); art.gras = []; for (let i = 0; i < on.length;) { let j = i; while (j < on.length && on[j] === on[i]) j++; if (on[i]) art.gras.push([i, j, on[i]]); i = j; } change();
+}
+$('val').onmousedown = e => e.preventDefault();
+$('val').onclick = e => { const b = e.target.closest('button'); if (b) emphasize(b.dataset.k); };
 
 /* ---------- Texte de l'article ---------- */
 const clean = t => t.replace(/[\u200b\ufeff]/g, '').replace(/[ \t\u00a0]+/g, ' ').trim();
@@ -183,7 +202,7 @@ function takeText(raw) {                            // un texte entier arrive (c
   const list = chunks(raw); if (!list.length) return; mark('texte');
   if (!art.title && list.length > 1 && list[0].length < 110 && !/[.…]$/.test(list[0])) { art.title = list.shift().replace(/^#+ */, ''); art.red = []; }
   if (list.length > 1 && /^par\s+\S/i.test(list[0]) && list[0].length < 50) art.author = list.shift().replace(/^par\s+/i, '');
-  art.src = list.join('\n\n'); art.raw = true; art.p = three(list); sync(); change(); fit(art.src);
+  art.src = list.join('\n\n'); art.raw = true; setP(three(list)); sync(); change(); fit(art.src);
 }
 F.src.addEventListener('paste', e => {
   const t = e.clipboardData.getData('text/plain'), whole = F.src.selectionStart === 0 && F.src.selectionEnd === F.src.value.length;
@@ -222,7 +241,7 @@ const undo = () => step(past, future), redo = () => step(future, past);
 /* ---------- Enregistrement ---------- */
 const pack = a => { const o = clone(a); delete o.photo.local; return o; };
 let timer = 0;
-function change() { art.updated = Date.now(); dirty = touched = true; draw(); clearTimeout(timer); timer = setTimeout(save, 900); say('Modifications…'); }
+function change() { art.updated = Date.now(); dirty = touched = true; draw(); clearTimeout(listT); listT = setTimeout(listDraw, 250); clearTimeout(timer); timer = setTimeout(save, 900); say('Modifications…'); }
 const say = t => { $('status').textContent = t; };
 const outbox = new Map();                           // documents à écrire : rien ne se perd si on change d'onglet pendant un enregistrement
 async function save() {
@@ -238,26 +257,43 @@ async function save() {
 }
 function use(a) {                                  // adapte l'éditeur au modèle de l'article ouvert
   art = a; const t = TYPES[a.type]; M = t.M; document.body.classList.toggle('v-communique', a.type === 'communique');
-  $('lib-n').textContent = t.tous; const o = $('x-size').options; [0, 1].forEach(i => { o[i].textContent = `${i ? 'Haute définition' : 'Standard'}, ${t.px[0] * (i + 1)} × ${t.px[1] * (i + 1)}`; });
+  $('lib-n').textContent = t.tous; $('b-new').title = $('b-new').ariaLabel = t.neuf; const o = $('x-size').options; [0, 1].forEach(i => { o[i].textContent = `${i ? 'Haute définition' : 'Standard'}, ${t.px[0] * (i + 1)} × ${t.px[1] * (i + 1)}`; });
   M.ready.then(draw);
 }
 const same = t => docs.filter(d => d.type === t).sort((a, b) => b.updated - a.updated);
 function open(a) { save(); $('toast').hidden = true; use(full(a)); lastSrc = null; ctl?.abort(); aiSay(''); past.length = future.length = 0; dirty = false; sync(); loadPhoto(); draw(); listDraw(); try { localStorage.setItem('weazel:last', JSON.stringify(pack(art))); } catch {} discordButton(); }
 const nextEd = () => { const n = [art, ...docs].filter(a => a.type === 'article').map(a => parseInt(a.ed, 10)).filter(n => n > 0); return String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0'); };
-$('b-new').onclick = async () => { await save(); const b = blank(art.type, art); if (b.type === 'article') b.ed = nextEd(); open(b); touched = true; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false); F.title.focus(); };
+$('b-new').onclick = async () => { await save(); const b = blank(art.type, art); if (b.type === 'article') b.ed = nextEd(); open(b); touched = true; F.title.focus(); };
 
-function listDraw() {
-  const q = $('q').value.toLowerCase(), all = [art, ...docs.filter(d => d.id !== art.id && d.type === art.type)].sort((a, b) => (parseInt(b.ed, 10) || 0) - (parseInt(a.ed, 10) || 0) || b.updated - a.updated), box = $('list'); box.textContent = '';
-  for (const a of all.filter(a => (a.title + ' ' + PAGE.ed3(a.ed) + ' ' + a.kicker + ' ' + a.author).toLowerCase().includes(q))) {
-    const it = document.createElement('div'); it.className = 'it' + (a.id === art.id ? ' on' : '');
-    const o = document.createElement('button'); o.className = 'open'; o.textContent = a.title.replace(/\n/g, ' ') || 'Sans titre'; o.onclick = () => { if (a.id !== art.id) open(a); };
-    const s = document.createElement('span'); s.textContent = [a.ed && 'Édition ' + PAGE.ed3(a.ed), PAGE.dateFr(a.date)].filter(Boolean).join(', ');
-    const d = document.createElement('div'), du = document.createElement('button'), de = document.createElement('button');
-    du.textContent = 'Dupliquer'; du.onclick = async () => { await save(); const c = clone(a); open({...c, id: uid(), ed: c.type === 'article' ? nextEd() : '', updated: Date.now()}); change(); };
-    de.textContent = 'Supprimer'; de.onclick = () => { if (!de.classList.contains('sure')) { de.className = 'sure'; de.textContent = 'Confirmer'; setTimeout(() => { de.className = ''; de.textContent = 'Supprimer'; }, 3500); } else remove(a); };
-    d.append(du, de); it.append(o, s, d); box.append(it);
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g></svg>';
+const shortDate = iso => { const d = new Date(iso + 'T12:00'); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && {year: 'numeric'})}); };
+let listId = '', listT = 0;
+function listDraw() {                               // colonne de gauche, toujours ouverte
+  clearTimeout(listT); const q = $('q').value.trim().toLowerCase(), all = [art, ...docs.filter(d => d.id !== art.id && d.type === art.type)].sort((a, b) => (parseInt(b.ed, 10) || 0) - (parseInt(a.ed, 10) || 0) || (b.date || '').localeCompare(a.date || '') || b.updated - a.updated), box = $('list');
+  const top = box.scrollTop, had = box.contains(document.activeElement) && document.activeElement.closest('.it')?.dataset.id, plus = document.activeElement?.classList.contains('plus'); box.textContent = ''; $('lib-c').textContent = all.length;
+  const see = all.filter(a => (a.title + ' ' + PAGE.ed3(a.ed) + ' ' + a.kicker + ' ' + a.author).toLowerCase().includes(q)); if (!see.length) { const p = document.createElement('p'); p.textContent = 'Aucun résultat.'; box.append(p); }
+  for (const a of see) {
+    const el = (n, c, t) => { const e = document.createElement(n); e.className = c; if (t != null) e.textContent = t; return e; }, title = a.title.replace(/\s*\n\s*/g, ' ').trim();
+    const it = el('div', 'it' + (a.id === art.id ? ' on' : '')), o = el('button', 'open'), m = el('span', 'm'), d = el('button', 'plus'); it.dataset.id = a.id; if (a.id === art.id) o.setAttribute('aria-current', 'true');
+    if (a.ed) { const n = el('b', '', PAGE.ed3(a.ed)); n.title = 'Édition ' + PAGE.ed3(a.ed); m.append(n); } m.append(el('i', '', [shortDate(a.date), a.author].filter(Boolean).join(' · ')));
+    o.append(el('span', 't' + (title ? '' : ' vide'), title || 'Sans titre'), m); o.title = title; o.onclick = () => { if (a.id !== art.id) open(a); };
+    d.innerHTML = DOTS; d.title = d.ariaLabel = 'Dupliquer ou supprimer'; d.setAttribute('aria-expanded', menuFor?.id === a.id); d.onclick = e => { e.stopPropagation(); menuFor?.id === a.id ? menuClose() : menuOpen(a, d); };
+    it.append(o, d); box.append(it);
   }
+  box.scrollTop = top; if (had) box.querySelector(`[data-id="${CSS.escape(had)}"] .${plus ? 'plus' : 'open'}`)?.focus({preventScroll: true});
+  if (listId !== art.id) { listId = art.id; box.querySelector('.on')?.scrollIntoView({block: 'nearest'}); }
 }
+// Menu « ⋯ » d'une ligne
+let menuFor = null;
+function menuClose() { if (!menuFor) return; menuFor = null; $('it-menu').hidden = true; for (const b of document.querySelectorAll('.plus[aria-expanded=true]')) b.setAttribute('aria-expanded', false); }
+function menuOpen(a, b) {
+  menuClose(); menuFor = a; const m = $('it-menu'), r = b.getBoundingClientRect(); m.hidden = false; b.setAttribute('aria-expanded', true); $('m-del').className = ''; $('m-del').textContent = 'Supprimer';
+  m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = (r.bottom + 4 + m.offsetHeight > innerHeight ? r.top - 4 - m.offsetHeight : r.bottom + 4) + 'px'; $('m-dup').focus({focusVisible: false});
+}
+$('m-dup').onclick = async () => { let a = menuFor; menuClose(); await save(); if (a.id === art.id) a = art; const c = clone(a); open({...c, id: uid(), ed: c.type === 'article' ? nextEd() : '', updated: Date.now()}); change(); };
+$('m-del').onclick = e => { if (e.target.className !== 'sure') { e.target.className = 'sure'; e.target.textContent = 'Confirmer la suppression'; } else { const a = menuFor; menuClose(); remove(a); } };
+addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#it-menu,.plus')) menuClose(); }, true);
+$('list').addEventListener('scroll', () => menuClose()); addEventListener('resize', () => menuClose());
 async function remove(a) {
   outbox.delete(a.id); if (a.id === art.id) { clearTimeout(timer); dirty = false; }
   docs = docs.filter(d => d.id !== a.id);
@@ -265,7 +301,6 @@ async function remove(a) {
   if (a.id === art.id) { if (same(a.type).length) open(same(a.type)[0]); else $('b-new').click(); } listDraw();
 }
 $('q').oninput = listDraw;
-$('b-lib').onclick = () => { const h = $('lib').hidden = !$('lib').hidden; $('b-lib').setAttribute('aria-expanded', !h); if (!h) { listDraw(); $('q').focus(); } };
 
 /* ---------- Export ---------- */
 const slugEd = () => (PAGE.ed3(art.ed) || 'sans-numero').replace(/[^A-Za-z0-9_-]+/g, '-');
@@ -312,10 +347,11 @@ async function openWeazel(file) {
   const a = full({id: uid(), type: x.type, updated: Date.now(), kicker: txt(x.kicker), title: txt(x.title), author: txt(x.author), ed: txt(x.ed).slice(0, 12), src: txt(x.src), raw: x.raw === true,
     date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : today(), p: N === 1 ? [(Array.isArray(x.p) ? x.p : []).slice(0, 3).map(txt).filter(Boolean).join(' ')] : Array.from({length: N}, (_, i) => txt(x.p?.[i])),
     red: (Array.isArray(x.red) ? x.red : []).filter(r => Array.isArray(r) && r.length === 2).map(([s, e]) => [num(s, 0, 999, 0), num(e, 0, 999, 0)]).filter(([s, e]) => e > s).slice(0, 20)});
+  if (N === 1) { const n = a.p[0].length; let z = 0; a.gras = (Array.isArray(x.gras) ? x.gras : []).filter(g => Array.isArray(g) && Number.isInteger(g[0]) && Number.isInteger(g[1]) && (g[2] === 'n' || g[2] === 'r')).slice(0, 200).filter(([s, e]) => s >= z && e > s && e <= n && (z = e)); }
   const ph = x.photo || {}, keep = {x: num(ph.x, 0, 1, .5), y: num(ph.y, 0, 1, .5), z: num(ph.z, 1, 3, 1), flip: ph.flip === true, b: num(ph.b, 50, 150, 100), c: num(ph.c, 50, 150, 100), s: num(ph.s, 0, 200, 100)};
   if (ph.cut && typeof ph.cut === 'object') keep.cut = {x: num(ph.cut.x, 0, 1, 0), y: num(ph.cut.y, 0, 1, 0), w: num(ph.cut.w, .05, 1, 1)};
   if (ph.ban && typeof ph.ban === 'object') keep.ban = {x: num(ph.ban.x, 0, 1, .5), y: num(ph.ban.y, 0, 1, .5), z: num(ph.ban.z, 1, 3, 1)};
-  await save(); open(a); touched = true; if (location.hash !== '#' + a.type) location.hash = a.type; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false);
+  await save(); open(a); touched = true; if (location.hash !== '#' + a.type) location.hash = a.type;
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof d.photo === 'string' ? d.photo : '');
   if (m && a.type === 'article') { const bin = atob(m[2]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); await importPhoto(new Blob([u], {type: m[1]}), keep); } else { art.photo = {...PHOTO, ...keep}; change(); }
   toast('Fichier ouvert : « ' + (a.title.replace(/\n/g, ' ') || 'sans titre') + ' ». Il est enregistré dans ta liste.');
@@ -487,11 +523,11 @@ async function fit(text) {
       if (me.signal.aborted || art.id !== id) throw {code: 'cancelled'};
     }
     if (!best) throw {};
-    ghostP = null; mark('ia'); art.p = best.pick.map(q => q.t); art.raw = false; lastSrc = src; sync(); change();
+    ghostP = null; mark('ia'); const perdu = setP(best.pick.map(q => q.t)); art.raw = false; lastSrc = src; sync(); change();
     const l = M.layout(art, false), out = art.p.join(' '), lost = [...new Set(nums(src))].filter(n => !nums(out).includes(n)), odd = best.pick.some(q => q.bad);
     aiSay((l.over ? `Il reste ${l.over} ligne${l.over > 1 ? 's' : ''} en trop. Relance l’adaptation.` : l.total === l.cap ? 'C’est prêt, le texte remplit la page.' : 'C’est prêt, la page n’est pas tout à fait pleine. Relance pour une autre version.')
-      + (odd ? ' Vérifie les chiffres : l’un d’eux ne vient pas de ton texte.' : lost.length ? ` Chiffre${lost.length > 1 ? 's' : ''} non repris : ${lost.slice(0, 6).join(', ')}.` : '') + (src.length < M.SHORT ? ' Ton texte était court, l’IA l’a étoffé : relis-le bien.' : ''));
-  } catch (e) { ghostP = null; draw(); aiSay(e.code === 'cancelled' ? '' : e.code === 'absent' ? 'L’IA n’est pas disponible ici. Ton texte est réparti sans être ajusté.' : WHY[e.code] || 'Claude n’a pas répondu. Réessaie.'); if (e.code === 'absent' && art.raw) { art.p = three(chunks(src)); sync(); change(); } }
+      + (odd ? ' Vérifie les chiffres : l’un d’eux ne vient pas de ton texte.' : lost.length ? ` Chiffre${lost.length > 1 ? 's' : ''} non repris : ${lost.slice(0, 6).join(', ')}.` : '') + (perdu ? ' Le texte a changé : remets le gras où tu le souhaites.' : '') + (src.length < M.SHORT ? ' Ton texte était court, l’IA l’a étoffé : relis-le bien.' : ''));
+  } catch (e) { ghostP = null; draw(); aiSay(e.code === 'cancelled' ? '' : e.code === 'absent' ? 'L’IA n’est pas disponible ici. Ton texte est réparti sans être ajusté.' : WHY[e.code] || 'Claude n’a pas répondu. Réessaie.'); if (e.code === 'absent' && art.raw) { setP(three(chunks(src))); sync(); change(); } }
   if (ctl === me) { ctl = null; busy(false); } else busy(!!ctl);
 }
 $('b-fit').onclick = () => fit(art.src);
@@ -504,7 +540,7 @@ function route() {
   for (const n of ['article', 'communique', 'annonce', 'direction']) n === v ? $('t-' + n).setAttribute('aria-current', 'page') : $('t-' + n).removeAttribute('aria-current');
   if (a) { save(); return ANNONCE.open(); }
   if (d) { save(); SALON.use({toast, sender: announcer}); return CARTE.open({toast, save: saveFile}); }
-  if (art.type !== v) { const was = art, wasTouched = touched; last[was.type] = was; const seen = docs.find(d => d.id === last[v]?.id); open((seen && seen.updated > last[v].updated ? seen : last[v]) || same(v)[0] || (v === 'article' ? DEMO : blank(v))); touched = wasTouched && !!last[v]; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
+  if (art.type !== v) { const was = art, wasTouched = touched; last[was.type] = was; const seen = docs.find(d => d.id === last[v]?.id); open((seen && seen.updated > last[v].updated ? seen : last[v]) || same(v)[0] || (v === 'article' ? DEMO : blank(v))); touched = wasTouched && !!last[v]; }
   draw();
 }
 const go = v => { if (location.hash !== '#' + v) { location.hash = v; route(); } };
@@ -523,12 +559,13 @@ modeButton(); night.addEventListener('change', modeButton); new MutationObserver
 let tt = 0;
 function toast(t, acts) { const e = $('toast'); e.textContent = ''; const s = document.createElement('span'); s.textContent = t; e.append(s); for (const [n, f] of acts || []) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { e.hidden = true; f(); }; e.append(b); } e.hidden = false; clearTimeout(tt); tt = setTimeout(() => { e.hidden = true; }, acts ? 12000 : 4500); }
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('lib').hidden = $('shot').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
+  if (e.key === 'Escape') { $('shot').hidden = true; menuClose(); }
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return; const k = e.key.toLowerCase();
   if (e.target.id === 'q' || e.target.id === 'emo-q') return;
   if (inDir() || BANNIERE.open() || ROGNAGE.open()) return;
   if (inAnn()) { if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? ANNONCE.redo() : ANNONCE.undo(); } return; }
   if (k === 'enter' && e.target === F.src) { e.preventDefault(); return fit(art.src); }
+  if (k === 'b' && art.type === 'communique' && ['p0', 'src'].includes(focusKey)) { e.preventDefault(); return emphasize('n'); }
   const act = k === 'z' ? (e.shiftKey ? redo : undo) : k === 'y' ? redo : k === 's' ? save : k === 'e' ? exportPng : null;
   if (act) { e.preventDefault(); act(); }
 });
@@ -546,7 +583,7 @@ async function connect() {
     const mine = docs.find(a => a.id === art.id);
     if (first && !touched && same(art.type).length) { open(mine || same(art.type)[0]); say('Enregistré'); }
     else if (mine && !dirty && !saving && !outbox.size && mine.updated > art.updated) open(mine);
-    if (!s.metadata.fromCache) first = false; if (!$('lib').hidden) listDraw();
+    if (!s.metadata.fromCache) first = false; listDraw();
   }, () => { db = false; say('Enregistrement indisponible'); });
   save();
 }
@@ -560,7 +597,7 @@ async function mac(d) {
   const os = await d.os?.platform().catch(() => ''); if (os === 'darwin') root.classList.add('desk');
   d.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 10, width: 1360, height: 900, minWidth: 820, minHeight: 560}).catch(() => {});
   d.Menu?.setApplicationMenu([
-    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn() || inDir()) go('article'); $('b-new').click(); }}, {label: 'Mes documents', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn() || inDir()) go('article'); $('b-lib').click(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (inDir()) { if (!SALON.isOn()) $('c-export').click(); } else if (!inAnn()) exportPng(); }}]},
+    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn() || inDir()) go('article'); $('b-new').click(); }}, {label: 'Chercher dans la liste', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn() || inDir()) go('article'); $('q').focus(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (inDir()) { if (!SALON.isOn()) $('c-export').click(); } else if (!inAnn()) exportPng(); }}]},
     {role: 'editMenu'},
     {label: 'Affichage', submenu: [{label: 'Article', accelerator: 'CmdOrCtrl+1', click: () => go('article')}, {label: 'Communiqué', accelerator: 'CmdOrCtrl+2', click: () => go('communique')}, {label: 'Annonce', accelerator: 'CmdOrCtrl+3', click: () => go('annonce')}, {label: 'Direction', accelerator: 'CmdOrCtrl+4', click: () => go('direction')}, {type: 'separator'}, {label: 'Agrandir', accelerator: 'CmdOrCtrl+Plus', click: () => $('z-in').click()}, {label: 'Réduire', accelerator: 'CmdOrCtrl+-', click: () => $('z-out').click()}, {label: 'Page entière', accelerator: 'CmdOrCtrl+0', click: () => setZoom(1)}]},
     {role: 'windowMenu'}]).catch(() => {});
@@ -571,7 +608,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 function start(d) {
   if (d?.art) { use(full(d.art)); delete art.photo.local; if (!art.photo.asset) art.photo.src ||= ''; touched = !!d.touched; dirty = touched; }
   if (art.src == null) art.src = art.p.filter(Boolean).join('\n\n');
-  sync(); loadPhoto(); draw(); route();
+  sync(); loadPhoto(); draw(); listDraw(); route();
   const l = new Image(); l.onload = () => { logo = l; draw(); }; l.src = 'logo.png';
   PAGE.ready.then(draw);
   connect();

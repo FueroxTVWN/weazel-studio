@@ -13,6 +13,6 @@ E('index.html',[('<script src="discord.js"></script>\n',''),('<meta charset="utf
 @font-face{font-family:"Helvetica Neue";font-weight:400;src:url(texgyreheros-regular.otf)}@font-face{font-family:"Helvetica Neue";font-weight:700;src:url(texgyreheros-bold.otf)}
 @font-face{font-family:"Weazel Sans";font-weight:400'''),
  ('  <button id="b-install" hidden>','  <button id="b-ia">Réglages IA</button>\n  <button id="b-install" hidden>'),
- ('.v-annonce header>:is(#b-discord,#b-lib,','.v-annonce header>:is(#b-discord,#b-ia,#b-lib,'),
+ ('.v-annonce header>:is(#b-discord,#status','.v-annonce header>:is(#b-discord,#b-ia,#status'),
  ('<script src="mise-en-page.js">','<script src="local.js"></script>\n<script src="mise-en-page.js">')])
 E('app.js',[("WHY[e.code] || 'Claude n","e.say || WHY[e.code] || 'Claude n")])
