@@ -341,7 +341,7 @@ const SENT = {lourd: 'Fichiers trop lourds pour Discord. Réduis la photo et ré
 const md = t => String(t).replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
 function embed(image) {                                                // embed rouge : date, auteur, titre, édition, image
   const com = art.type === 'communique', title = art.title.replace(/\s*\n\s*/g, ' ').trim() || (com ? 'Communiqué de presse' : 'Sans titre');
-  const fields = [{name: '📅 Date', value: PAGE.dateFr(art.date || today()), inline: true}, {name: '✍️ Auteur', value: com ? 'La Rédaction' : md(art.author.trim() || 'Weazel News').slice(0, 1000), inline: true}];
+  const fields = [{name: '📅 Date', value: PAGE.dateFr(art.date || today()), inline: true}, {name: '✍️ Auteur', value: md(art.author.trim() || (com ? 'La Rédaction' : 'Weazel News')).slice(0, 1000), inline: true}];
   if (!com) fields.push({name: '🗞️ Édition', value: 'N° ' + (PAGE.ed3(art.ed) || '—'), inline: true});
   fields.unshift({name: '📰 Titre', value: md(title).slice(0, 1000)});
   return {embeds: [{author: {name: com ? 'WEAZEL NEWS · COMMUNIQUÉ DE PRESSE' : 'WEAZEL NEWS · ' + (art.kicker || 'San Andreas').toUpperCase()}, color: 0xCC201B, fields, image: {url: 'attachment://' + image}, footer: {text: 'Weazel Studio · le fichier .weazel joint permet de le modifier'}, timestamp: new Date().toISOString()}]};
