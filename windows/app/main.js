@@ -30,13 +30,23 @@ async function setKey(k) {
   return !!memKey;
 }
 // Envoi sur Discord : le lien du webhook est ajouté au moment de la fabrication (secret GitHub), jamais dans le code public
-const HOOK = (() => { try { const u = require('./discord.json').url; return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u) ? u : ''; } catch { return ''; } })();
+const lien = k => { try { const u = require('./discord.json')[k]; return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u) ? u : ''; } catch { return ''; } }, HOOK = lien('url'), SALON = lien('annonces');
 const hook = () => !app.isPackaged && process.env.STUDIO_TEST_DISCORD || HOOK;
+// Annonces de la Direction : la mention du rôle, seule, puis l'encadré
+const salon = () => !app.isPackaged && process.env.STUDIO_TEST_ANNONCES || SALON;
+const etat = r => r.ok ? 'ok' : r.status === 400 ? 'format' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord';
+async function annonce(kind, x) {
+  const url = salon(); if (!url) return 'absent'; const txt = (v, n) => String(v || '').slice(0, n);
+  const body = kind === 'mention' ? /^\d{15,21}$/.test(x) && {content: `<@&${x}>`, allowed_mentions: {parse: [], roles: [x]}}
+    : kind === 'embed' && x && {embeds: [{...(x.title && {title: txt(x.title, 256)}), ...(x.description && {description: txt(x.description, 4096)}), color: x.color >>> 0 & 0xffffff, footer: {text: txt(x.footer?.text, 200)}, timestamp: new Date().toISOString()}], allowed_mentions: {parse: []}};
+  if (!body) return 'discord';
+  try { return etat(await fetch(url + '?wait=true', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal: AbortSignal.timeout(60000)})); } catch { return 'reseau'; }
+}
 async function discord(payload, files) {
   const url = hook(); if (!url) return 'absent'; if (!Array.isArray(files) || !files.length || files.length > 4) return 'discord';
   const fd = new FormData(); const v2 = Array.isArray(payload?.components), body = JSON.stringify({...(v2 ? {flags: 1 << 15, components: payload.components.slice(0, 1)} : {embeds: Array.isArray(payload?.embeds) ? payload.embeds.slice(0, 1) : []}), allowed_mentions: {parse: []}}); if (body.length > 12000) return 'discord'; fd.append('payload_json', body);
   files.forEach((f, i) => fd.append(`files[${i}]`, new Blob([Buffer.from(f.data)], {type: /^[\w.+/-]+$/.test(f.type) ? f.type : 'application/octet-stream'}), String(f.name).replace(/[^\w.-]/g, '-').slice(0, 100)));
-  try { const r = await fetch(url + '?wait=true&with_components=true', {method: 'POST', body: fd, signal: AbortSignal.timeout(120000)}); return r.ok ? 'ok' : r.status === 400 ? 'format' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord'; }
+  try { const r = await fetch(url + '?wait=true&with_components=true', {method: 'POST', body: fd, signal: AbortSignal.timeout(120000)}); return etat(r); }
   catch { return 'reseau'; }
 }
 const API = !app.isPackaged && process.env.STUDIO_TEST_API || 'https://api.anthropic.com/v1/messages';
@@ -85,7 +95,7 @@ const api = {
   },
   hasKey: async () => !!(await getKey()), setKey, ask,
   stop: id => { running.get(id)?.abort(); },
-  hasDiscord: async () => !!hook(), discord,
+  hasDiscord: async () => !!hook(), discord, hasAnnonce: async () => !!salon(), annonce,
   theme: m => { if (m === 'light' || m === 'dark') nativeTheme.themeSource = m; },
   link: n => { if (LINKS[n]) return shell.openExternal(LINKS[n]); }
 };

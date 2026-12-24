@@ -190,7 +190,7 @@ F.src.addEventListener('paste', e => {
   if (whole && t.trim().length > 150) { e.preventDefault(); takeText(t); }
 });
 for (const k of ['p0', 'p1', 'p2']) F[k].addEventListener('paste', e => { const t = e.clipboardData.getData('text/plain'); if (/\n/.test(t)) { e.preventDefault(); F[k].setRangeText(clean(t.replace(/\s*\n\s*/g, ' ')), F[k].selectionStart, F[k].selectionEnd, 'end'); F[k].dispatchEvent(new Event('input')); } });
-document.addEventListener('paste', e => { if (inAnn()) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); inDir() ? CARTE.drop([f]) : importPhoto(f); } });
+document.addEventListener('paste', e => { if (inAnn()) return; const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); inDir() ? SALON.isOn() || CARTE.drop([f]) : importPhoto(f); } });
 async function docx(file) {                         // lit le texte d'un .docx sans bibliothèque
   const b = await file.arrayBuffer(), v = new DataView(b), u = new Uint8Array(b), td = new TextDecoder(); let e = b.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
   for (let p = v.getUint32(e + 16, true), n = v.getUint16(e + 10, true); n--;) {
@@ -208,10 +208,10 @@ async function importText(f) { try { takeText(/\.docx$/i.test(f.name) ? await do
 $('b-text').onclick = () => $('i-text').click();
 $('i-text').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importText(f); };
 let over = 0;
-addEventListener('dragenter', e => { if (!inAnn() && [...e.dataTransfer.types].includes('Files')) { over++; $('drop').textContent = inDir() ? 'Dépose la photo de la carte' : 'Dépose ta photo, ton texte ou un fichier .weazel'; $('drop').hidden = false; } });
+addEventListener('dragenter', e => { if (!inAnn() && !(inDir() && SALON.isOn()) && [...e.dataTransfer.types].includes('Files')) { over++; $('drop').textContent = inDir() ? 'Dépose la photo de la carte' : 'Dépose ta photo, ton texte ou un fichier .weazel'; $('drop').hidden = false; } });
 addEventListener('dragleave', () => { if (over && !--over) $('drop').hidden = true; });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (inAnn()) return; over = 0; $('drop').hidden = true; if (inDir()) return CARTE.drop(e.dataTransfer.files); for (const f of e.dataTransfer.files) if (/\.weazel$/i.test(f.name)) openWeazel(f); else if (/\.(txt|md|docx)$/i.test(f.name)) importText(f); else importPhoto(f); });
+addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (inAnn()) return; over = 0; $('drop').hidden = true; if (inDir()) return SALON.isOn() || CARTE.drop(e.dataTransfer.files); for (const f of e.dataTransfer.files) if (/\.weazel$/i.test(f.name)) openWeazel(f); else if (/\.(txt|md|docx)$/i.test(f.name)) importText(f); else importPhoto(f); });
 
 /* ---------- Annuler / rétablir ---------- */
 function mark(k, merge) { const t = Date.now(); touched = true; if (merge && k === lastMark && t - lastT < 900) { lastT = t; return; } lastMark = k; lastT = t; past.push(JSON.stringify(art)); if (past.length > 200) past.shift(); future.length = 0; }
@@ -326,6 +326,14 @@ $('i-doc').onchange = e => { const f = e.target.files[0]; e.target.value = ''; i
 /* ---------- Envoi sur Discord : l'image et le fichier .weazel ---------- */
 let sending = false, sure = 0;
 const sender = () => window.WEAZEL_SEND || (window.WEAZEL_DISCORD && desktop?.childProcess ? macSend : null);
+// Annonces de la Direction : un autre salon, un autre webhook. kind : 'mention' (le rôle, seul) ou 'embed'
+const announcer = () => window.WEAZEL_ANNONCE || (window.WEAZEL_DISCORD_ANNONCES && desktop?.childProcess ? macAnnounce : null);
+async function macAnnounce(kind, x) {
+  const body = kind === 'mention' ? {content: `<@&${x}>`, allowed_mentions: {parse: [], roles: [x]}} : {embeds: [x], allowed_mentions: {parse: []}};
+  curlCode(await curl(['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '60', '-H', 'Content-Type: application/json', '--data-raw', JSON.stringify(body), window.WEAZEL_DISCORD_ANNONCES + '?wait=true']));
+}
+const curl = args => new Promise((ok, no) => { const c = desktop.childProcess.spawn('/usr/bin/curl', args); let out = ''; c.stdout.on('data', x => { out += x; }); c.on('error', no); c.on('close', () => ok(out.trim())); });
+function curlCode(code) { if (!/^2\d\d$/.test(code)) throw {code: code === '400' ? 'format' : code === '413' ? 'lourd' : code === '429' ? 'limite' : code === '404' || code === '401' ? 'lien' : code === '000' ? 'reseau' : 'discord'}; }
 function discordButton() { $('b-discord').hidden = !sender() && art.type !== 'article'; document.body.classList.toggle('t-article', art.type === 'article'); }
 addEventListener('weazel:discord', discordButton);
 async function macSend({payload, files}) {                          // Mac : l'app installée envoie avec curl
@@ -334,8 +342,7 @@ async function macSend({payload, files}) {                          // Mac : l'a
   try {
     for (const [i, f] of files.entries()) { const p = `${dir}/weazel-${stamp}-${i}-${f.name}`; await d.fs.writeFile(p, new Uint8Array(await f.blob.arrayBuffer())); tmp.push(p); args.push('-F', `files[${i}]=@${p};filename=${f.name};type=${f.blob.type || 'application/octet-stream'}`); }
     args.push(window.WEAZEL_DISCORD + '?wait=true&with_components=true');
-    const code = await new Promise((ok, no) => { const c = d.childProcess.spawn('/usr/bin/curl', args); let out = ''; c.stdout.on('data', x => { out += x; }); c.on('error', no); c.on('close', () => ok(out.trim())); });
-    if (!/^2\d\d$/.test(code)) throw {code: code === '400' ? 'format' : code === '413' ? 'lourd' : code === '429' ? 'limite' : code === '404' || code === '401' ? 'lien' : code === '000' ? 'reseau' : 'discord'};
+    curlCode(await curl(args));
   } finally { for (const p of tmp) d.fs.rm(p, {force: true}).catch(() => {}); }
 }
 const SENT = {lourd: 'Fichiers trop lourds pour Discord. Réduis la photo et réessaie.', limite: 'Discord demande d’attendre un peu. Réessaie dans une minute.', lien: 'Le lien Discord ne marche plus. Le webhook a peut-être été supprimé.', reseau: 'Pas de connexion à internet.', absent: 'L’envoi sur Discord n’est pas disponible ici.'};
@@ -496,7 +503,7 @@ function route() {
   const v = ['communique', 'annonce', 'direction'].find(n => location.hash === '#' + n) || 'article', a = v === 'annonce', d = v === 'direction'; document.body.classList.toggle('v-annonce', a); document.body.classList.toggle('v-dir', d);
   for (const n of ['article', 'communique', 'annonce', 'direction']) n === v ? $('t-' + n).setAttribute('aria-current', 'page') : $('t-' + n).removeAttribute('aria-current');
   if (a) { save(); return ANNONCE.open(); }
-  if (d) { save(); return CARTE.open({toast, save: saveFile}); }
+  if (d) { save(); SALON.use({toast, sender: announcer}); return CARTE.open({toast, save: saveFile}); }
   if (art.type !== v) { const was = art, wasTouched = touched; last[was.type] = was; const seen = docs.find(d => d.id === last[v]?.id); open((seen && seen.updated > last[v].updated ? seen : last[v]) || same(v)[0] || (v === 'article' ? DEMO : blank(v))); touched = wasTouched && !!last[v]; $('lib').hidden = true; $('b-lib').setAttribute('aria-expanded', false); }
   draw();
 }
@@ -553,7 +560,7 @@ async function mac(d) {
   const os = await d.os?.platform().catch(() => ''); if (os === 'darwin') root.classList.add('desk');
   d.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 10, width: 1360, height: 900, minWidth: 820, minHeight: 560}).catch(() => {});
   d.Menu?.setApplicationMenu([
-    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn() || inDir()) go('article'); $('b-new').click(); }}, {label: 'Mes documents', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn() || inDir()) go('article'); $('b-lib').click(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (inDir()) $('c-export').click(); else if (!inAnn()) exportPng(); }}]},
+    {label: 'Fichier', submenu: [{label: 'Nouveau', accelerator: 'CmdOrCtrl+N', click: () => { if (inAnn() || inDir()) go('article'); $('b-new').click(); }}, {label: 'Mes documents', accelerator: 'CmdOrCtrl+L', click: () => { if (inAnn() || inDir()) go('article'); $('b-lib').click(); }}, {type: 'separator'}, {label: 'Exporter en PNG', accelerator: 'CmdOrCtrl+E', click: () => { if (inDir()) { if (!SALON.isOn()) $('c-export').click(); } else if (!inAnn()) exportPng(); }}]},
     {role: 'editMenu'},
     {label: 'Affichage', submenu: [{label: 'Article', accelerator: 'CmdOrCtrl+1', click: () => go('article')}, {label: 'Communiqué', accelerator: 'CmdOrCtrl+2', click: () => go('communique')}, {label: 'Annonce', accelerator: 'CmdOrCtrl+3', click: () => go('annonce')}, {label: 'Direction', accelerator: 'CmdOrCtrl+4', click: () => go('direction')}, {type: 'separator'}, {label: 'Agrandir', accelerator: 'CmdOrCtrl+Plus', click: () => $('z-in').click()}, {label: 'Réduire', accelerator: 'CmdOrCtrl+-', click: () => $('z-out').click()}, {label: 'Page entière', accelerator: 'CmdOrCtrl+0', click: () => setZoom(1)}]},
     {role: 'windowMenu'}]).catch(() => {});

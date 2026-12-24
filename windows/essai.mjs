@@ -18,6 +18,7 @@ try {
   await p.click('#t-direction'); await p.waitForTimeout(500); check('direction verrouillée', !(await p.isVisible('#cc')));
   await p.fill('#dir-code', '480'); await p.press('#dir-code', 'Enter'); await p.waitForTimeout(1500); await p.fill('#c-nom', 'Essai'); await p.waitForTimeout(400); await p.screenshot({path: 'essai-direction.png'});
   check('carte de presse', await p.isVisible('#cc') && await p.evaluate("CARTE.state().nom === 'Essai' && document.getElementById('cc').getContext('2d').getImageData(1000, 640, 1, 1).data[3] === 255"));
+  await p.click('#dt-annonces'); await p.fill('#s-text', '## Essai\n**gras**'); await p.waitForTimeout(200); check('annonces de la direction', await p.evaluate("document.querySelector('#s-body b')?.textContent === 'gras'")); console.log('envoi des annonces :', await p.evaluate("!!window.WEAZEL_ANNONCE")); await p.click('#s-clear');
   code = 0;
 } catch (e) { console.error(String(e)); }
 app.kill(); setTimeout(() => process.exit(code), 1500);
