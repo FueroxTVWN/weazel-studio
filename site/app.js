@@ -14,7 +14,7 @@ const uid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).sli
 // Les deux modèles d'image : même éditeur, mise en page différente
 const TYPES = {article: {M: PAGE, n: 3, tous: 'Articles', neuf: 'Nouvel article', px: [2480, 3508]}, communique: {M: COMM, n: 1, tous: 'Communiqués', neuf: 'Nouveau communiqué', px: [1448, 1086]}};
 const kind = a => TYPES[a.type] ? a.type : 'article';
-const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], gras: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: from.author ?? 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
+const blank = (type, from = {}) => ({...clone(DEMO), id: uid(), type, title: '', red: [], gras: [], p: Array(TYPES[type].n).fill(''), src: '', raw: true, kicker: ['Los Santos County', 'Blaine County'].includes(from.kicker) ? from.kicker : 'San Andreas', author: pick('author', from.author) || 'Adrian Morrow', ed: '', date: today(), photo: {...PHOTO}, updated: Date.now()});
 const full = a => { const t = kind(a), o = {...blank(t), ...clone(a), type: t, photo: {...PHOTO, ...a.photo}}; if (t === 'communique') o.p = [o.p.filter(Boolean).join(' ')]; if (a.src == null) o.src = o.p.filter(Boolean).join('\n\n'); if (a.raw == null) o.raw = false; if (!Array.isArray(o.gras)) o.gras = []; return o; };
 let M = PAGE, art = clone(DEMO), L, img = null, imgKey = '', logo = null, zoom = 1, view = null;
 let db = null, assets = null, sample = null, downloads = null, desktop = null;
@@ -25,10 +25,12 @@ const past = [], future = []; let lastSrc = null, lastMark = '', lastT = 0;
 const F = {kicker: $('f-kicker'), title: $('f-title'), author: $('f-author'), date: $('f-date'), ed: $('f-ed'), p0: $('f-p0'), p1: $('f-p1'), p2: $('f-p2'), src: $('f-src')};
 const get = k => k[0] === 'p' && k[1] < 3 ? art.p[k[1]] : art[k];
 const put = (k, v) => { if (k[0] === 'p' && k[1] < 3) art.p[k[1]] = v; else art[k] = v; };
+const pick = (key, v) => [...F[key].options].find(o => !o.dataset.old && o.value.toLowerCase() === String(v || '').trim().toLowerCase())?.value;
 function sync() {
-  const k = F.kicker, old = [...k.options].find(o => o.dataset.old); old?.remove();       // une rubrique d'avant la liste reste proposée pour son article
-  const same = [...k.options].find(o => o.value.toLowerCase() === art.kicker.trim().toLowerCase()); if (same) art.kicker = same.value;
-  else if (art.kicker) { const o = new Option(art.kicker.toUpperCase(), art.kicker); o.dataset.old = 1; k.add(o); }
+  for (const [key, show] of [['kicker', t => t.toUpperCase()], ['author', t => t]]) {      // listes : une valeur d'avant la liste reste proposée pour son document
+    const k = F[key]; [...k.options].find(o => o.dataset.old)?.remove(); const same = pick(key, art[key]);
+    if (same) art[key] = same; else if (art[key]) { const o = new Option(show(art[key]), art[key]); o.dataset.old = 1; k.add(o); }
+  }
   for (const k in F) { const v = get(k) ?? ''; if (F[k].value !== v) F[k].value = v; }
   F.p1.disabled = art.p.length < 2; F.p2.disabled = art.p.length < 3;
   const p = art.photo; $('r-z').value = Math.round(p.z * 100); $('r-b').value = p.b; $('r-c').value = p.c; $('r-s').value = p.s;
@@ -200,7 +202,7 @@ const chunks = raw => { const l = raw.replace(/\r/g, '').split(/\n\s*\n/).map(t 
 function takeText(raw) {                            // un texte entier arrive (collé ou importé) : l'IA l'adapte tout de suite
   const list = chunks(raw); if (!list.length) return; mark('texte');
   if (!art.title && list.length > 1 && list[0].length < 110 && !/[.…]$/.test(list[0])) { art.title = list.shift().replace(/^#+ */, ''); art.red = []; }
-  if (list.length > 1 && /^par\s+\S/i.test(list[0]) && list[0].length < 50) art.author = list.shift().replace(/^par\s+/i, '');
+  if (list.length > 1 && /^par\s+\S/i.test(list[0]) && list[0].length < 50) art.author = pick('author', list.shift().replace(/^par\s+/i, '')) || art.author;
   art.src = list.join('\n\n'); art.raw = true; setP(three(list)); sync(); change(); fit(art.src);
 }
 F.src.addEventListener('paste', e => {
