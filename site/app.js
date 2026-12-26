@@ -36,7 +36,7 @@ function sync() {
 }
 
 /* Lignes par paragraphe (5, 6, 5 comme le modèle), ramenées à la place vraiment disponible (elle change avec le titre) */
-let G = [5, 6, 5];
+
 function balance(goal, cap) { const g = [...goal]; let d = cap - g.reduce((a, b) => a + b); while (d) { const s = Math.sign(d), i = g.indexOf(s > 0 ? Math.min(...g) : Math.max(...g)); if (g[i] + s < 1) break; g[i] += s; d -= s; } return g; }
 
 /* ---------- Dessin ---------- */
@@ -52,8 +52,7 @@ function render() {
   const w = fitWidth() * zoom, dpr = Math.min(2, devicePixelRatio || 1), pw = Math.round(Math.min(2480, w * dpr));
   sheet.style.width = w + 'px'; sheet.style.height = w * M.H / M.W + 'px';
   if (cv.width !== pw) { cv.width = pw; cv.height = Math.round(pw * M.H / M.W); }
-  const shown = ghostP ? {...art, p: ghostP, gras: []} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Proposer une autre version' : 'Adapter mon texte';
-  G = balance(M.GOAL, L.cap);
+  const shown = ghostP ? {...art, p: ghostP, gras: [], brut: true} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Proposer une autre version' : 'Adapter mon texte';
   M.paint(cv.getContext('2d'), pw / M.W, shown, L, {img, logo, ghost: true});
   const real = M.layout(shown, false), used = real.total, cap = L.cap;
   $('o-z').value = $('r-z').value + ' %'; for (const k of 'bcs') $('o-' + k).value = $('r-' + k).value + ' %';
@@ -436,23 +435,23 @@ $('b-discord').onclick = () => sendDiscord();
 
 /* ---------- IA : uniquement les 3 paragraphes ---------- */
 const nums = t => (t.match(/\d+/g) || []);
-// Mesure une version d'un paragraphe : lignes occupées, remplissage de la dernière, chiffre inventé ou non
-function gauge(t, i, src) { const l = M.gauge ? null : M.bodyLines(t, i); return {t, ...(l ? {n: l.length, f: l[l.length - 1].w / M.COL} : M.gauge(t)), bad: nums(t).some(x => !src.includes(x))}; }
-// Meilleure combinaison : la page doit être pleine, peu importe quel paragraphe prend une ligne de plus
-function choose(pool, goal, cap) {
-  let best = null;
-  (function go(i, pick) {
-    if (i === pool.length) {
-      const d = pick.reduce((s, q) => s + q.n, 0) - cap, soft = pick.reduce((s, q, k) => s + (q.bad ? 20 : 0) + (q.f < .2 ? 2 : q.f < .35 ? .5 : 0) + .3 * Math.abs(q.n - goal[k]) + (q.v !== pick[0].v ? .1 : 0), 0);
-      const cost = (d > 0 ? 50 + 10 * d : -8 * d) + soft; if (!best || cost < best.cost) best = {pick, d, cost, ok: d === 0 && pick.every(q => !q.bad && q.f >= .2)}; return;
-    }
-    for (const q of pool[i]) go(i + 1, [...pick, q]);
-  })(0, []);
-  return best;
+const words = t => t.trim().split(/\s+/).length;
+// Juge un texte dans la vraie mise en page : la page doit être pleine jusqu'en bas, à une taille proche du modèle, sans chiffre inventé
+function judge(p, ok) {
+  const l = M.layout({...art, p, gras: []}, false), bad = [...new Set(nums(p.join(' ')))].filter(x => !ok.includes(x)), [lo, hi] = M.NICE, off = Math.max(0, lo - l.scale, l.scale - hi), fits = l.full && !l.over;
+  return {p, bad, fits, off, over: l.over, good: fits && !off && !bad.length, cost: (fits ? 0 : 100 + (l.over ? 10 * l.over : 8 * Math.max(0, l.cap - l.total))) + 40 * off + 5 * bad.length + Math.abs(l.scale - 1)};
+}
+// Dernier recours si le texte dépasse encore : retire la dernière phrase du paragraphe le plus long
+function trim(b, ok) {
+  let n = 0; while (b.over && n < 6) {
+    const s = b.p.map(t => t.match(/[^.!?…]+(?:[.!?…]+(?!\s|$)[^.!?…]*)*[.!?…]+[»”"]*\s*|[^.!?…]+$/g) || [t]), i = s.reduce((m, l, k) => l.length > 2 && (m < 0 || b.p[k].length > b.p[m].length) ? k : m, -1); if (i < 0) break;
+    b = judge(b.p.map((t, k) => k === i ? clean(s[k].slice(0, -1).join('')) : t), ok); n++;
+  }
+  return {...b, cut: n};
 }
 // Lit la réponse pendant qu'elle s'écrit : textes terminés, puis celui en cours
 function reading(raw) {
-  const at = raw.indexOf('['), done = []; if (at < 0) return {done, live: ''}; const re = /"((?:[^"\\]|\\.)*)("|$)/g; re.lastIndex = at; let m, live = '';
+  const v = raw.indexOf('"versions"'), at = v < 0 ? -1 : raw.indexOf('[', v), done = []; if (at < 0) return {done, live: ''}; const re = /"((?:[^"\\]|\\.)*)("|$)/g; re.lastIndex = at; let m, live = '';
   const plain = x => { try { return JSON.parse('"' + x.replace(/\\(u[0-9a-f]{0,3})?$/i, '').replace(/[\n\r\t]/g, ' ') + '"'); } catch { return ''; } };
   while (m = re.exec(raw)) { if (m[2]) done.push(plain(m[1])); else { live = plain(m[1]); break; } if (re.lastIndex >= raw.length) break; }
   return {done, live};
@@ -463,7 +462,10 @@ Construction :
 - Paragraphe 1 : une attaque forte qui donne l'essentiel (quoi, qui, où, quand) dès la première phrase.
 - Paragraphe 2 : le déroulé et les détails concrets, les témoignages ou citations s'il y en a.
 - Paragraphe 3 : les suites, les conséquences, les réactions ou ce qui reste à éclaircir, avec une dernière phrase qui conclut l'article.
-- Chaque paragraphe apporte des éléments nouveaux : rien de ce qui est dit dans un paragraphe ne revient dans un autre.`,
+- Chaque paragraphe apporte des éléments nouveaux : rien de ce qui est dit dans un paragraphe ne revient dans un autre.
+Exemple de ton (n'en reprends aucun élément) :
+Notes : « y'a eu un braquage au fleeca hier soir vers 22h, 3 mecs armés, la lspd est arrivé vite, l'otage a été libéré, 2 arrestations, le 3e s'est enfuit en moto »
+Article : « Trois hommes armés ont pris d'assaut la banque Fleeca, hier soir vers 22 heures. Alertés rapidement, les agents du LSPD ont obtenu la libération de l'otage et interpellé deux suspects. Le troisième a pris la fuite à moto. »`,
   communique: `Tu es chargé de communication du Weazel News, journal fictif de l'univers GTA (serveur de jeu de rôle). À partir des notes de l'auteur, tu écris en français un communiqué de presse court, en un seul paragraphe, à la longueur imposée par la maquette.
 Construction :
 - La première phrase donne l'annonce, claire et complète. Les suivantes donnent seulement les précisions utiles (dates, conditions, reprise ou suite), puis le texte s'arrête.
@@ -481,7 +483,7 @@ Exactitude :
 - Texte trop long : garde l'essentiel, retire les redites et les détails secondaires.
 - Texte trop court : n'étire pas les phrases et ne répète rien. Étoffe avec du contexte neutre tiré de ce qui est dit : le rôle d'un service cité (par exemple le LSPD, chargé de la sécurité à Los Santos), le lieu, ce qui reste à savoir, l'enquête ou les démarches qui suivent normalement ce genre d'événement, présentées comme attendues et non comme des faits.
 Forme :
-- La longueur se compte en mots, à peu près : l'application mesure et choisit. Ne compte pas les lettres et ne vérifie pas, écris directement.
+- Respecte la longueur demandée pour chaque paragraphe : un texte trop court laisse un vide en bas de la page.
 - Pas de tiret long, pas de liste, pas de titre, pas de retour à la ligne dans un paragraphe.
 Univers du serveur, toujours respecté :
 - SAHP (San Andreas Highway Patrol), LSPD (Los Santos Police Department), LSMD (Los Santos Medical Department), BCSD (Blaine County Sheriff Department, jamais BCSO), BCMD (Blaine County Medical Department), LSC (Los Santos County), BC (Blaine County).
@@ -500,33 +502,33 @@ async function fit(text) {
   await M.ready; if (ctl) return; const me = ctl = new AbortController(); busy(true); aiSay('Claude lit ton texte…', true); $('ai-msg').scrollIntoView({block: 'nearest'});
   try {
     sample = await sampleReady; if (!sample) throw {code: 'absent'};
-    const N = art.p.length, cap = M.gauge ? M.GOAL[0] : M.layout(art, true).cap, goal = balance(M.GOAL, cap), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)), again = lastSrc === src ? [...art.p] : null;
-    const pool = Array.from({length: N}, () => []), full = () => pool.every(l => l.length); let best = null, round = 0;
-    const word = t => M.width(PAGE.typo(t), M.S.body) / t.split(/\s+/).length * 1.03, unit = word(src);   // largeur moyenne d'un mot, espace compris
-    const target = k => goal.map((n, i) => Math.round((n - .4) * M.COL / (best ? word(best.pick[i].t) : unit) * k));
-    for (; round < 2 && !best?.ok; round++) {
+    const N = art.p.length, goal = balance(M.GOAL, M.layout(art, true).base), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)), again = lastSrc === src ? [...art.p] : null;
+    const word = t => M.width(PAGE.typo(t), M.S.body) / words(t) * 1.03, target = t => goal.map(n => Math.round((n - .4) * .96 * M.COL / word(t)));      // mots par paragraphe pour remplir la page
+    let best = null, last = null;
+    // Un seul texte, bien écrit. La mise en page absorbe les petits écarts ; on ne redemande que si c'est vraiment trop court, trop long, ou s'il y a un chiffre inventé
+    for (let round = 0; round < 3 && !(best && (best.good || round === 2 && best.fits && best.off < .08)); round++) {
       if (round) aiSay('Dernier réglage de la longueur…', true);
-      const ks = best ? [1, .94, 1.06] : [1, .92, 1.08], seen = []; let early = false, late = false;
-      const plan = ks.map((k, v) => `- Version ${v + 1} : ${target(k).map((n, i) => `paragraphe ${i + 1} environ ${n} mots`).join(', ')}.`).join('\n');
-      const take = list => { for (let c = seen.length; c < list.length && c < N * 3; c++) { seen.push(1); const t = tidy(list[c]); if (t) pool[c % N].push({...gauge(t, c % N, ok), v: round * 3 + Math.floor(c / N)}); } if (full()) best = choose(pool, goal, cap); };
-      const inner = new AbortController(), stop = () => inner.abort(), slow = await sample.patient?.() ? 0 : setTimeout(() => { late = true; stop(); }, 90000); me.signal.addEventListener('abort', stop);
+      const want = target(last ? last.p.join(' ') : src), plan = want.map((n, i) => `- ${N > 1 ? 'Paragraphe ' + (i + 1) : 'Le paragraphe'} : environ ${n} mots, soit ${Math.max(2, Math.round(n / 24))} à ${Math.max(3, Math.round(n / 17))} phrases${last ? ` (il en fait ${words(last.p[i])})` : ''}.`).join('\n');
+      const inner = new AbortController(), stop = () => inner.abort(); let late = false, got = null, raw = ''; const slow = await sample.patient?.() ? 0 : setTimeout(() => { late = true; stop(); }, 90000); me.signal.addEventListener('abort', stop);
+      const shape = '[' + Array.from({length: N}, (_, i) => `"paragraphe ${i + 1}"`).join(',') + ']';
+      const ask = last ? `\nTa composition actuelle n'a pas la bonne longueur. Garde ce qui est bon et ${last.over ? 'raccourcis-la en retirant des détails secondaires' : 'complète-la avec des éléments nouveaux tirés des notes ou du contexte, sans rien répéter'} :\n${last.p.join('\n\n')}\n${last.bad.length ? `Ces chiffres ne viennent pas des notes, retire-les : ${last.bad.slice(0, 6).join(', ')}.\n` : ''}\nLongueur à atteindre :\n${plan}\n\nRéponds seulement avec un objet JSON de cette forme : {"versions":[${shape}]}`
+        : `${again ? `\nL'auteur a déjà cette version et en veut une autre, tournée différemment :\n${again.join('\n\n')}\n` : ''}\nLongueur à respecter :\n${plan}\n\nRéponds seulement avec un objet JSON de cette forme : {"plan":"…","versions":[${shape}]}. « plan » tient en 40 mots au plus : il répartit les faits des notes ${N > 1 ? 'entre les paragraphes, chaque fait une seule fois' : 'dans l’ordre où tu les diras'}. Écris ensuite le texte en suivant ce plan.`;
       try {
-        const r = await sample.json(`${ROLE[art.type]}\n${RULES}\n\nTitre, pour le contexte : ${art.title.replace(/\n/g, ' ') || 'aucun'}\n\n<texte_auteur>\n${src}\n</texte_auteur>\n${best ? `\nTa composition actuelle occupe ${cap + best.d} lignes au lieu de ${cap}, garde-la et ajuste sa longueur :\n${best.pick.map(q => q.t).join('\n\n')}\n` : again ? `\nL'auteur a déjà cette version et en veut une autre, tournée différemment :\n${again.join('\n\n')}\n` : ''}\nÉcris 3 versions du texte complet. Elles suivent le même plan, seule la longueur change, et chacune doit se lire comme un article fini :\n${plan}\n\nRéponds seulement avec un objet JSON de cette forme, version 1 d'abord : {"versions":[${Array(3).fill('[' + Array.from({length: N}, (_, i) => `"paragraphe ${i + 1}"`).join(',') + ']').join(',')}]}`, {signal: inner.signal, cache: false, effort: 'low',
-          onText: ({text}) => {
-            if (early || inner.signal.aborted || art.id !== id) return; const {done, live} = reading(text); take(done);
-            if (!round && done.length < N) { ghostP = Array.from({length: N}, (_, i) => done[i] ?? (i === done.length ? live : '')); aiSay('Claude écrit…', true); draw(); } else if (best) { ghostP = best.pick.map(q => q.t); draw(); }
-            if (best?.ok) { early = true; inner.abort(); }
-          }});
-        take([].concat(...(Array.isArray(r?.versions) ? r.versions : [])).map(String));
-      } catch (e) { if (me.signal.aborted || art.id !== id) throw {code: 'cancelled'}; if (!best) throw late ? {code: 'lent'} : e; if (!early && e.code !== 'cancelled' && e.code !== 'invalid_json') round = 9; }
+        const r = await sample.json(`${ROLE[art.type]}\n${RULES}\n\nTitre, pour le contexte : ${art.title.replace(/\n/g, ' ') || 'aucun'}\n\n<texte_auteur>\n${src}\n</texte_auteur>\n${ask}`, {signal: inner.signal, cache: false, effort: 'low',
+          onText: ({text}) => { raw = text; if (inner.signal.aborted || art.id !== id || round) return; const {done, live} = reading(text); if (!done.length && !live) return; ghostP = Array.from({length: N}, (_, i) => done[i] ?? (i === done.length ? live : '')); aiSay('Claude écrit…', true); draw(); }});
+        got = Array.isArray(r?.versions) ? [].concat(...r.versions) : null;
+      } catch (e) { if (me.signal.aborted || art.id !== id) throw {code: 'cancelled'}; if (e.code === 'invalid_json') got = reading(raw).done; else if (!best) throw late ? {code: 'lent'} : e; else round = 9; }
       finally { clearTimeout(slow); me.signal.removeEventListener('abort', stop); }
       if (me.signal.aborted || art.id !== id) throw {code: 'cancelled'};
+      if (got && got.length < N) got = got.flatMap(t => String(t).split(/\s*\n\s*\n\s*/));      // tout dans une seule chaîne
+      got = got && got.slice(0, N).map(tidy); if (!got || got.length < N || !got.every(Boolean)) { if (!best && round) throw {code: 'invalid_json'}; if (best) break; continue; }
+      last = judge(got, ok); if (!best || last.cost < best.cost) best = last; ghostP = best.p; draw();
     }
-    if (!best) throw {};
-    ghostP = null; mark('ia'); const perdu = setP(best.pick.map(q => q.t)); art.raw = false; lastSrc = src; sync(); change();
-    const l = M.layout(art, false), out = art.p.join(' '), lost = [...new Set(nums(src))].filter(n => !nums(out).includes(n)), odd = best.pick.some(q => q.bad);
-    aiSay((l.over ? `Il reste ${l.over} ligne${l.over > 1 ? 's' : ''} en trop. Relance l’adaptation.` : l.total === l.cap ? 'C’est prêt, le texte remplit la page.' : 'C’est prêt, la page n’est pas tout à fait pleine. Relance pour une autre version.')
-      + (odd ? ' Vérifie les chiffres : l’un d’eux ne vient pas de ton texte.' : lost.length ? ` Chiffre${lost.length > 1 ? 's' : ''} non repris : ${lost.slice(0, 6).join(', ')}.` : '') + (perdu ? ' Le texte a changé : remets le gras où tu le souhaites.' : '') + (src.length < M.SHORT ? ' Ton texte était court, l’IA l’a étoffé : relis-le bien.' : ''));
+    if (!best) throw {code: 'invalid_json'};
+    best = trim(best, ok); ghostP = null; mark('ia'); const perdu = setP(best.p); art.raw = false; lastSrc = src; sync(); change();
+    const l = M.layout(art, false), out = art.p.join(' '), lost = [...new Set(nums(src))].filter(n => !nums(out).includes(n));
+    aiSay((l.over ? `Il reste ${l.over} ligne${l.over > 1 ? 's' : ''} en trop. Relance l’adaptation.` : l.full ? 'C’est prêt, le texte remplit la page.' : 'Ton texte est trop court pour remplir la page. Ajoute quelques détails et relance.') + (best.cut ? ' Une fin de paragraphe a été coupée pour tenir : relis-la.' : '')
+      + (best.bad.length ? ` Vérifie ${best.bad.length > 1 ? 'ces chiffres, ils ne viennent' : 'ce chiffre, il ne vient'} pas de ton texte : ${best.bad.slice(0, 6).join(', ')}.` : lost.length ? ` Chiffre${lost.length > 1 ? 's' : ''} non repris : ${lost.slice(0, 6).join(', ')}.` : '') + (perdu ? ' Le texte a changé : remets le gras où tu le souhaites.' : '') + (src.length < M.SHORT ? ' Ton texte était court, l’IA l’a étoffé : relis-le bien.' : ''));
   } catch (e) { ghostP = null; draw(); aiSay(e.code === 'cancelled' ? '' : e.code === 'absent' ? 'L’IA n’est pas disponible ici. Ton texte est réparti sans être ajusté.' : WHY[e.code] || 'Claude n’a pas répondu. Réessaie.'); if (e.code === 'absent' && art.raw) { setP(three(chunks(src))); sync(); change(); } }
   if (ctl === me) { ctl = null; busy(false); } else busy(!!ctl);
 }
@@ -616,5 +618,5 @@ function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({art: pack(art), touched}));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
-window.STUDIO = {get art() { return art; }, get L() { return L; }, choose, reading, get docs() { return docs; }};
+window.STUDIO = {get art() { return art; }, get L() { return L; }, judge, reading, get docs() { return docs; }};
 }

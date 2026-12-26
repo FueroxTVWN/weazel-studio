@@ -3,7 +3,7 @@
 const COMM = (() => {
   const W = 1448, H = 1086, X = 51.2, COL = 1344.7, R = X + COL;
   // Un seul paragraphe : sa taille s'ajuste pour remplir la zone, entre le trait rouge (haut des lettres à TOP) et la signature (dernière ligne à MAXB)
-  const TOP = 427, MAXB = 944, BIG = 50, SMALL = 40, TIGHT = 1.6, LET = 50 / 34, CAPH = .727;
+  const TOP = 427, MAXB = 944, BIG = 58, SMALL = 40, TIGHT = 1.6, LET = 50 / 34, CAPH = .727;
   const LIB = '"Liberation Sans",Arial,sans-serif', MON = 'Montserrat,sans-serif', INT = 'Inter,sans-serif';
   const S = {kicker: [400, 23.93, 2.39, LIB], date: [400, 26, 2.6, LIB], redac: [700, 25, 1, MON], author: [700, 25, 1, MON], body: [400, 47, 0, INT], lettre: [900, 50, 0, INT]};
   const C = {ghost: '#b5b5b5', red: '#f80000', kick: '#474b4d', lettre: '#ec0000', redac: '#ee1c3a', name: '#343434'};
@@ -27,10 +27,8 @@ const COMM = (() => {
     for (;; s -= .5) { ls = lines(t, s, gras); y = TOP + CAPH * LET * s; cap = Math.floor((MAXB - y) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
     if (s < BIG && ls.length < cap) cap = ls.length;
     const full = ls.length === cap, lh = full && cap > 1 ? Math.min(1.42 * s, (MAXB - y) / (cap - 1)) : 1.2 * s;
-    return {s, ls, y, cap, lh};
+    return {s, ls, y, cap, lh, full};
   }
-  // Pour l'IA : nombre de lignes ramené à l'objectif (10 = la zone est pleine)
-  function gauge(t) { const z = size(typo(t.replace(/\n/g, ' '))); return {n: 10 + z.ls.length - z.cap, f: z.ls[z.ls.length - 1].w / COL}; }
   const date = iso => (iso || '').split('-').reverse().join('.');
 
   function layout(a, ghost) {
@@ -50,7 +48,7 @@ const COMM = (() => {
     }
 
     // Le paragraphe, justifié
-    const raw = a.p.filter(t => t.trim()).join(' '), has = !!raw, t = has ? typo(raw.replace(/\n/g, ' ')) : ghost ? GHOST.p0 : '', gras = has && a.gras || [], z = size(t, gras); L.cap = z.cap;
+    const raw = a.p.filter(t => t.trim()).join(' '), has = !!raw, t = has ? typo(raw.replace(/\n/g, ' ')) : ghost ? GHOST.p0 : '', gras = has && a.gras || [], z = size(t, gras); L.cap = z.cap; L.base = 10; L.full = has && z.full; L.scale = z.s / S.body[1];
     if (t) {
       z.ls.forEach((l, j) => {
         l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = z.y + j * z.lh; l.big = has && j === 0; l.over = j >= z.cap; if (l.over && has) L.over++;
@@ -90,5 +88,5 @@ const COMM = (() => {
       PAGE.spread(c, b, l, px, i);
     }
   }
-  return {W, H, PH: 0, COL, S, SHORT: 300, GOAL: [10], layout, paint, gauge, width, typo, px, at: PAGE.atWith(px), hit: PAGE.hitWith(px), box: PAGE.box, ready};
+  return {W, H, PH: 0, COL, S, SHORT: 300, GOAL: [10], NICE: [.89, 1.16], layout, paint, width, typo, px, at: PAGE.atWith(px), hit: PAGE.hitWith(px), box: PAGE.box, ready};
 })();

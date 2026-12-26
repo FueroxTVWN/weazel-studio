@@ -42,7 +42,17 @@ const PAGE = (() => {
     }
     return out;
   }
-  const bodyLines = t => wrap(typo(t.replace(/\n/g, ' ')), S.body, COL);
+  // Remplit la page jusqu'en bas : la taille des lettres et l'interligne varient un peu, au plus près du modèle.
+  // r : taille (1 = modèle), f : interligne en plus. Trop court pour remplir proprement : taille normale. Trop long : la plus petite taille.
+  const RMIN = .92, RMAX = 1.32, FMAX = 1.36; let memo = {};
+  function stretch(T, room) {
+    const id = room + '\n' + T.join('\n'); if (memo.id === id) return memo.z; let best = null, small = false;
+    for (let k = Math.round(RMIN * 100); k <= Math.round(RMAX * 100); k++) {
+      const r = k / 100, st = [400, S.body[1] * r, 0], n = T.reduce((s, t) => s + wrap(t, st, COL).length, 0), f = room / (((n - 1) * LH + 2 * GAP) * r); if (f < 1) { if (r === RMIN) small = true; continue; }
+      const cost = 1.5 * (r - 1) ** 2 + (f - 1) ** 2; if (f <= FMAX && (!best || cost < best.cost)) best = {r, f, cost, full: true};
+    }
+    const z = best || {r: small ? RMIN : 1, f: 1, full: false}; memo = {id, z}; return z;
+  }
 
   function dateFr(iso) {
     const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso || ''); if (!d) return '';
@@ -82,18 +92,19 @@ const PAGE = (() => {
     // Paragraphes
     const y0 = by + 160; let y = y0, n = 0;
     L.count = [0, 0, 0]; L.fill = [0, 0, 0];
-    const filled = a.p.filter(t => t.trim()).length;
+    L.base = Math.floor((MAXB - y0 - 2 * GAP) / LH + 1e-6) + 1;      // lignes disponibles à la taille normale, avec 3 paragraphes
+    const T = a.p.map(raw => raw.trim() ? typo(raw.replace(/\n/g, ' ')) : ''), z = !a.brut && T.length === 3 && T.every(Boolean) ? stretch(T, MAXB - y0) : {r: 1, f: 1, full: false}, bst = [400, S.body[1] * z.r, 0], lh = LH * z.r * z.f, gap = GAP * z.r * z.f;
     a.p.forEach((raw, i) => {
-      const has = raw.trim(); if (!has && !ghost) return;
-      const t = has ? typo(raw.replace(/\n/g, ' ')) : GHOST['p' + i];
-      if (n++) y += GAP;
-      const lines = wrap(t, S.body, COL);
+      const has = !!T[i]; if (!has && !ghost) return;
+      const t = has ? T[i] : GHOST['p' + i];
+      if (n++) y += gap;
+      const lines = wrap(t, bst, COL);
       if (has) { L.count[i] = lines.length; L.fill[i] = lines[lines.length - 1].w / COL; }
-      lines.forEach((l, j) => { l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; const sp = l.t.split(' ').length - 1; if (sp && j < lines.length - 1) { l.gap = (JUST - l.w) / sp; l.w = JUST; } l.over = y > MAXB; if (l.over && has) L.over++; y += LH; });
-      add('p' + i, lines, S.body, has ? C.ink : C.ghost);
+      lines.forEach((l, j) => { l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; const sp = l.t.split(' ').length - 1; if (sp && j < lines.length - 1) { l.gap = (JUST - l.w) / sp; l.w = JUST; } l.over = y > MAXB + .5; if (l.over && has) L.over++; y += lh; });
+      add('p' + i, lines, bst, has ? C.ink : C.ghost);
     });
-    L.cap = Math.floor((MAXB - y0 - 2 * GAP) / LH + 1e-6) + 1;       // lignes disponibles avec 3 paragraphes
-    L.total = L.count[0] + L.count[1] + L.count[2]; L.filled = filled;
+    L.total = L.count[0] + L.count[1] + L.count[2]; L.filled = T.filter(Boolean).length; L.full = z.full; L.scale = z.r;
+    L.cap = z.full ? L.total : z.r < 1 ? L.total - L.over : L.base;
 
     // Pied de page
     const no = ed3(a.ed), ed = no ? 'ÉDITION ' + no.toUpperCase() : '', ew = ed ? width(ed, S.ed) - .73 : 0;
@@ -148,5 +159,5 @@ const PAGE = (() => {
   const box = b => { const f = b.lines[0], z = b.lines[b.lines.length - 1], s = b.st[1]; return {x: f.x, y: f.y - s * .9, w: Math.max(...b.lines.map(l => l.w)), h: z.y - f.y + s * 1.15}; };
   const hasFont = () => { m.letterSpacing = '0px'; m.font = '400 100px "Helvetica Neue",monospace'; const a = m.measureText('iiiWWW').width; m.font = '400 100px monospace'; return a !== m.measureText('iiiWWW').width; };
   const ready = hasFont() ? Promise.resolve() : Promise.all(['400', '700'].map(w => document.fonts.load(w + ' 20px "Weazel Sans"', 'Aé'))).catch(() => {});
-  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, bodyLines, width, typo, at, hit, box, hasFont, ed3, dateFr};
+  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], NICE: [.93, 1.1], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, width, typo, at, hit, box, hasFont, ed3, dateFr};
 })();
