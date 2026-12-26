@@ -18,8 +18,9 @@ jobs:
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           DISCORD_ANNONCES: ${{ secrets.DISCORD_ANNONCES }}
+          DISCORD_LIENS: ${{ secrets.DISCORD_LIENS }}
         run: |
-          node -e "const u=(process.env.DISCORD_WEBHOOK||'').trim(), a=(process.env.DISCORD_ANNONCES||'').trim(); if(u||a) require('fs').writeFileSync('windows/app/discord.json', JSON.stringify({url:u, annonces:a})); console.log(u ? 'lien Discord ajouté' : 'pas de lien Discord'); console.log(a ? 'lien Annonces ajouté' : 'pas de lien Annonces')"
+          node -e "const u=(process.env.DISCORD_WEBHOOK||'').trim(), a=(process.env.DISCORD_ANNONCES||'').trim(), l=(process.env.DISCORD_LIENS||'').trim(); if(u||a||l) require('fs').writeFileSync('windows/app/discord.json', JSON.stringify({url:u, annonces:a, liens:l})); console.log(u ? 'lien Discord ajouté' : 'pas de lien Discord'); console.log(a ? 'lien Annonces ajouté' : 'pas de lien Annonces'); console.log(l ? 'lien Liens ajouté' : 'pas de lien Liens')"
       - run: ./windows/build.sh
       - uses: actions/upload-artifact@v7
         with: {name: setup, path: windows/out/Weazel-Studio-Setup.exe, compression-level: 0}

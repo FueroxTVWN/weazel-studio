@@ -2,7 +2,8 @@
 {
 const S = window.studio, $ = id => document.getElementById(id);
 const docs = new Map(), subs = [];
-S.hasAnnonce?.().then(ok => { if (ok) window.WEAZEL_ANNONCE = async (kind, x) => { const r = await S.annonce(kind, x); if (r !== 'ok') throw {code: r}; }; });
+for (const n of ['annonces', 'liens']) S.hasAnnonce?.(n).then(ok => { if (ok) window['WEAZEL_' + n.toUpperCase()] = async (kind, x) => { const r = await S.annonce(n, kind, x); if (r !== 'ok') throw {code: r}; }; });
+window.WEAZEL_STORE = {get: () => S.liens(), set: o => S.saveLiens(o)};
 S.hasDiscord?.().then(ok => { if (!ok) return; window.WEAZEL_SEND = async ({payload, files}) => { const r = await S.discord(payload, await Promise.all(files.map(async f => ({name: f.name, type: f.blob.type, data: await f.blob.arrayBuffer()})))); if (r !== 'ok') throw {code: r}; }; dispatchEvent(new Event('weazel:discord')); });
 addEventListener('weazel:mode', e => S.theme?.(e.detail));                // la barre de la fenêtre et les menus suivent
 const emit = () => { const s = {docs: [...docs].map(([id, a]) => ({id, exists: true, data: () => a})), metadata: {fromCache: false}}; subs.forEach(f => f(s)); };

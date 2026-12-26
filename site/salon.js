@@ -1,9 +1,15 @@
-// Espace Direction, page « Annonces » : écrit une annonce en markdown Discord et l'envoie dans le salon des annonces.
-// Deux messages : d'abord la mention du rôle, seule, puis l'encadré juste après.
+// Espace Direction, pages « Annonces » et « Liens » : même éditeur en markdown Discord, deux salons.
+// Annonces : deux messages, la mention du rôle seule puis l'encadré ; le texte est vidé après l'envoi.
+// Liens : un encadré enregistré, qu'on modifie quand on veut ; « Publier » en envoie un nouveau, sans mention.
 const SALON = (() => {
-  const $ = id => document.getElementById(id), ROLE = '1568208757362528326', KEY = 'weazel:salon', MAX = 4096, MAXT = 256, RED = 0xCC201B;
+  const $ = id => document.getElementById(id), ROLE = '1568208757362528326', MAX = 4096, MAXT = 256, RED = 0xCC201B;
   const ta = $('s-text'), ti = $('s-title');
-  let sending = false, sure = 0, pinged = 0, all = null, env = {};
+  let sending = false, sure = 0, pinged = 0, all = null, env = {}, cur = 'annonces';
+  const PAGES = {
+    annonces: {key: 'weazel:salon', titre: 'Annonce Discord', vide: 'Ton annonce s’affiche ici.', aide: 'Écris ton annonce ici. Sélectionne un mot et clique sur un bouton pour le mettre en forme.', bouton: 'Envoyer l’annonce', effacer: 'Effacer', pied: 'Weazel News · La Direction', salon: 'le lien du salon des annonces'},
+    liens: {key: 'weazel:liens', titre: 'Liens', vide: 'Tes liens s’affichent ici.', aide: '- [Nom du lien](https://…)\nPour ajouter un lien, écris son nom, sélectionne-le et clique sur « Lien ».', bouton: 'Publier', effacer: 'Revenir à la version publiée', pied: 'Weazel News', salon: 'le lien du salon des liens'}
+  };
+  const st = {annonces: {h: '', t: ''}, liens: {h: '', t: '', updated: 0, pub: null}};         // pub : dernière version publiée {h, t, at}
   const toast = (...a) => env.toast?.(...a);
 
   /* ---------- Markdown de Discord, pour l'aperçu ---------- */
@@ -78,37 +84,68 @@ const SALON = (() => {
   $('s-emo').addEventListener('keydown', e => { if (e.key === 'Escape') { ACT.emoji(); ta.focus(); } });
 
   /* ---------- Aperçu, brouillon ---------- */
+  const same = () => { const {h, t, pub} = st.liens; return !!pub && pub.h === h.trim() && pub.t === t.trim(); };
+  const when = at => { const d = new Date(at); return d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}); };
   function draw() {
-    const t = ta.value, h = ti.value.trim(), n = t.trim().length; $('s-h').innerHTML = inline(h); $('s-h').hidden = !h; $('s-body').innerHTML = n ? html(t.trim()) : h ? '' : '<div class="vide">Ton annonce s’affiche ici.</div>';
+    const p = PAGES[cur], t = ta.value, h = ti.value.trim(), n = t.trim().length, L = cur === 'liens'; $('s-h').innerHTML = inline(h); $('s-h').hidden = !h; $('s-body').innerHTML = n ? html(t.trim()) : h ? '' : `<div class="vide">${p.vide}</div>`;
     $('s-len').textContent = `${n} / ${MAX}`; $('s-len').className = 'cnt' + (n > MAX ? ' no' : ''); $('s-send').disabled = sending || !n && !h || n > MAX;
-    try { localStorage.setItem(KEY, JSON.stringify({h: ti.value, t})); } catch {}
+    $('s-clear').disabled = sending || (L ? !st.liens.pub || same() : !ta.value && !ti.value);
+    const pub = st.liens.pub; $('s-state').hidden = !L; $('s-state').textContent = !L ? '' : !pub ? 'Jamais publié.' : `Publié le ${when(pub.at)}.` + (same() ? '' : ' Modifications enregistrées, pas encore publiées.');
   }
-  function calm() { sure = 0; $('s-send').classList.remove('sure'); $('s-send').textContent = sending ? 'Envoi…' : 'Envoyer l’annonce'; }
-  for (const e of [ta, ti]) e.addEventListener('input', () => { if (sure) calm(); draw(); });
-  $('s-clear').onclick = () => { if (!ta.value && !ti.value) return; const o = [ti.value, ta.value]; set('', ''); toast('Annonce effacée.', [['Annuler', () => set(...o)]]); };
-  function set(h, t) { ti.value = h; ta.value = t; draw(); }
+  const local = m => { try { localStorage.setItem(PAGES[m].key, JSON.stringify(st[m])); } catch {} };
+  function edited(m = cur) { if (m === 'liens') { st.liens.updated = Date.now(); keep(); } local(m); if (m === cur) draw(); }
+  function set(h, t, m = cur) { st[m].h = h; st[m].t = t; if (m === cur) { ti.value = h; ta.value = t; } edited(m); }
+  function calm() { sure = 0; $('s-send').classList.remove('sure'); $('s-send').textContent = sending ? 'Envoi…' : PAGES[cur].bouton; }
+  for (const e of [ta, ti]) e.addEventListener('input', () => { if (sure) calm(); st[cur].h = ti.value; st[cur].t = ta.value; edited(); });
+  $('s-clear').onclick = () => {
+    const m = cur, o = [ti.value, ta.value], pub = st.liens.pub; if (sure) calm();
+    if (m === 'liens') { if (!pub) return; set(pub.h, pub.t); toast('Version publiée remise en place.', [['Annuler', () => set(...o, m)]]); }
+    else { set('', ''); toast('Annonce effacée.', [['Annuler', () => set(...o, m)]]); }
+  };
+
+  /* ---------- Liens : sauvegarde durable (base de l'app sur Mac, fichier sur Windows) ---------- */
+  let store = null, seen = false, timer = 0;
+  const okDoc = o => o && typeof o === 'object' && typeof o.h === 'string' && typeof o.t === 'string';
+  async function pull() {                                    // reprend la version enregistrée si elle est plus récente
+    if (!store) return; let o; try { o = await store.get(); } catch { return; } seen = true;
+    if (okDoc(o) && (o.updated || 0) > st.liens.updated) {
+      st.liens = {h: o.h.slice(0, MAXT), t: o.t, updated: o.updated, pub: okDoc(o.pub) ? {h: o.pub.h, t: o.pub.t, at: +o.pub.at || 0} : null}; local('liens');
+      if (cur === 'liens' && !sending) { ti.value = st.liens.h; ta.value = st.liens.t; draw(); }
+    } else if (st.liens.updated > (o?.updated || 0)) keep();
+  }
+  function keep() { clearTimeout(timer); timer = setTimeout(push, 500); }
+  let chain = Promise.resolve();
+  function push() { clearTimeout(timer); if (!store || !seen) return chain; const o = JSON.parse(JSON.stringify(st.liens)); return chain = chain.then(() => store.set(o)).catch(() => {}); }
+  addEventListener('pagehide', () => push()); document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
 
   /* ---------- Envoi ---------- */
   const WHY = {limite: 'Discord demande d’attendre un peu.', lien: 'Le lien Discord ne marche plus. Le webhook a peut-être été supprimé.', reseau: 'Pas de connexion à internet.'};
+  function confirm(text) { sure = Date.now(); $('s-send').classList.add('sure'); $('s-send').textContent = text; const s = sure; setTimeout(() => { if (sure === s) calm(); }, 5000); }
   async function send() {
-    const go = env.sender?.(), h = ti.value.trim(), t = ta.value.trim(); if (sending || !h && !t || t.length > MAX) return;
-    if (!go) return toast('L’envoi ne marche que dans l’app installée, une fois le lien du salon des annonces ajouté.');
-    if (!sure) { sure = Date.now(); $('s-send').classList.add('sure'); $('s-send').textContent = 'Confirmer : le rôle sera notifié'; const s = sure; setTimeout(() => { if (sure === s) calm(); }, 5000); return; }
+    const m = cur, p = PAGES[m], L = m === 'liens', go = env.sender?.(m), h = ti.value.trim().slice(0, MAXT), t = ta.value.trim(); if (sending || !h && !t || t.length > MAX) return;
+    if (!go) return toast(`L’envoi ne marche que dans l’app installée, une fois ${p.salon} ajouté.`);
+    if (!sure && !L) return confirm('Confirmer : le rôle sera notifié');
+    if (!sure && same()) return confirm('Rien n’a changé : publier quand même');
     sending = true; calm(); draw(); ta.readOnly = ti.readOnly = true;
     try {
-      if (Date.now() - pinged > 600000) { await go('mention', ROLE); pinged = Date.now(); }                     // après un échec, le rôle n'est pas notifié une seconde fois
-      await go('embed', {...(h && {title: h.slice(0, MAXT)}), ...(t && {description: t}), color: RED, footer: {text: 'Weazel News · La Direction'}, timestamp: new Date().toISOString()});
-      pinged = 0; set('', ''); toast('Annonce envoyée sur Discord.', [['Reprendre le texte', () => set(h, t)]]);
-    } catch (e) { const w = WHY[e?.code] || 'Discord a refusé l’envoi.'; toast(pinged ? `La mention est partie, mais pas l’annonce. ${w} Renvoie-la : le rôle ne sera pas notifié une seconde fois.` : `Rien n’est parti. ${w}`); }
+      if (!L && Date.now() - pinged > 600000) { await go('mention', ROLE); pinged = Date.now(); }               // après un échec, le rôle n'est pas notifié une seconde fois
+      await go('embed', {...(h && {title: h}), ...(t && {description: t}), color: RED, footer: {text: p.pied}, timestamp: new Date().toISOString()});
+      if (L) { st.liens.pub = {h, t, at: Date.now()}; edited('liens'); push(); toast('Liens publiés sur Discord.'); }
+      else { pinged = 0; set('', '', m); toast('Annonce envoyée sur Discord.', [['Reprendre le texte', () => set(h, t, m)]]); }
+    } catch (e) { const w = WHY[e?.code] || 'Discord a refusé l’envoi.'; toast(!L && pinged ? `La mention est partie, mais pas l’annonce. ${w} Renvoie-la : le rôle ne sera pas notifié une seconde fois.` : `Rien n’est parti. ${w}`); }
     finally { sending = false; ta.readOnly = ti.readOnly = false; calm(); draw(); }
   }
   $('s-send').onclick = send;
 
   /* ---------- Pages de l'espace Direction ---------- */
   const isOn = () => $('dir').classList.contains('p-annonces');
-  function page(n) { const a = n === 'annonces'; $('dir').classList.toggle('p-annonces', a); $('dt-carte').setAttribute('aria-pressed', !a); $('dt-annonces').setAttribute('aria-pressed', a); try { sessionStorage.setItem('weazel:direction:page', n); } catch {} if (a) { draw(); ta.focus(); } }
-  $('dt-carte').onclick = () => page('carte'); $('dt-annonces').onclick = () => page('annonces');
-  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) { ti.value = String(o.h || '').slice(0, MAXT); ta.value = String(o.t || ''); } if (sessionStorage.getItem('weazel:direction:page') === 'annonces') { $('dir').classList.add('p-annonces'); $('dt-carte').setAttribute('aria-pressed', false); $('dt-annonces').setAttribute('aria-pressed', true); } } catch {}
-  draw();
-  return {isOn, page, use: e => { env = e; }};
+  function show(n) {
+    const a = n in PAGES; $('dir').classList.toggle('p-annonces', a); $('dir').classList.toggle('p-liens', n === 'liens'); for (const k of ['carte', 'annonces', 'liens']) $('dt-' + k).setAttribute('aria-pressed', k === n); if (!a) return;
+    cur = n; const p = PAGES[n]; $('s-t').textContent = p.titre; ta.placeholder = p.aide; $('s-clear').textContent = p.effacer; $('s-foot').textContent = p.pied; ti.value = st[n].h; ta.value = st[n].t; calm(); draw(); if (n === 'liens') pull();
+  }
+  function page(n) { if (sending) return; show(n); try { sessionStorage.setItem('weazel:direction:page', n); } catch {} if (n in PAGES) ta.focus(); }
+  for (const k of ['carte', 'annonces', 'liens']) $('dt-' + k).onclick = () => page(k);
+  for (const m in PAGES) try { const o = JSON.parse(localStorage.getItem(PAGES[m].key) || 'null'); if (okDoc(o)) { st[m].h = o.h.slice(0, MAXT); st[m].t = o.t; if (m === 'liens') { st.liens.updated = +o.updated || 0; st.liens.pub = okDoc(o.pub) ? o.pub : null; } } } catch {}
+  let first = 'carte'; try { first = sessionStorage.getItem('weazel:direction:page') || first; } catch {} show(first in PAGES ? first : 'carte');
+  return {isOn, page, use: e => { env = e; }, store: x => { store = x; pull(); }};
 })();

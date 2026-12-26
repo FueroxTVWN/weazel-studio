@@ -362,11 +362,11 @@ $('i-doc').onchange = e => { const f = e.target.files[0]; e.target.value = ''; i
 /* ---------- Envoi sur Discord : l'image et le fichier .weazel ---------- */
 let sending = false, sure = 0;
 const sender = () => window.WEAZEL_SEND || (window.WEAZEL_DISCORD && desktop?.childProcess ? macSend : null);
-// Annonces de la Direction : un autre salon, un autre webhook. kind : 'mention' (le rôle, seul) ou 'embed'
-const announcer = () => window.WEAZEL_ANNONCE || (window.WEAZEL_DISCORD_ANNONCES && desktop?.childProcess ? macAnnounce : null);
-async function macAnnounce(kind, x) {
+// Annonces et liens de la Direction : d'autres salons, d'autres webhooks. kind : 'mention' (le rôle, seul) ou 'embed'
+const announcer = page => { const n = page.toUpperCase(), url = window['WEAZEL_DISCORD_' + n]; return window['WEAZEL_' + n] || (url && desktop?.childProcess ? (kind, x) => macAnnounce(url, kind, x) : null); };
+async function macAnnounce(url, kind, x) {
   const body = kind === 'mention' ? {content: `<@&${x}>`, allowed_mentions: {parse: [], roles: [x]}} : {embeds: [x], allowed_mentions: {parse: []}};
-  curlCode(await curl(['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '60', '-H', 'Content-Type: application/json', '--data-raw', JSON.stringify(body), window.WEAZEL_DISCORD_ANNONCES + '?wait=true']));
+  curlCode(await curl(['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '60', '-H', 'Content-Type: application/json', '--data-raw', JSON.stringify(body), url + '?wait=true']));
 }
 const curl = args => new Promise((ok, no) => { const c = desktop.childProcess.spawn('/usr/bin/curl', args); let out = ''; c.stdout.on('data', x => { out += x; }); c.on('error', no); c.on('close', () => ok(out.trim())); });
 function curlCode(code) { if (!/^2\d\d$/.test(code)) throw {code: code === '400' ? 'format' : code === '413' ? 'lourd' : code === '429' ? 'limite' : code === '404' || code === '401' ? 'lien' : code === '000' ? 'reseau' : 'discord'}; }
@@ -578,6 +578,7 @@ async function connect() {
   discordButton();
   const d = await use('db'); if (!d) { db = false; save(); return; }
   db = d; let first = true;
+  SALON.store(window.WEAZEL_STORE || {set: o => db.doc('direction/liens').set(o), get: async () => { const s = await db.doc('direction/liens').get(); if (!s.exists && s.metadata?.fromCache) throw {}; return s.exists ? s.data() : null; }});
   db.collection('articles').onSnapshot(s => {
     docs = s.docs.map(x => { const d = full({...x.data(), id: x.id}), mine = docs.find(l => l.id === x.id); return mine && mine.updated > d.updated ? mine : d; }).concat(docs.filter(d => outbox.has(d.id) && !s.docs.some(x => x.id === d.id)));
     const mine = docs.find(a => a.id === art.id);

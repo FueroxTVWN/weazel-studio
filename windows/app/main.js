@@ -30,14 +30,14 @@ async function setKey(k) {
   return !!memKey;
 }
 // Envoi sur Discord : le lien du webhook est ajouté au moment de la fabrication (secret GitHub), jamais dans le code public
-const lien = k => { try { const u = require('./discord.json')[k]; return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u) ? u : ''; } catch { return ''; } }, HOOK = lien('url'), SALON = lien('annonces');
+const lien = k => { try { const u = require('./discord.json')[k]; return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(u) ? u : ''; } catch { return ''; } }, HOOK = lien('url'), SALONS = {annonces: lien('annonces'), liens: lien('liens')};
 const hook = () => !app.isPackaged && process.env.STUDIO_TEST_DISCORD || HOOK;
-// Annonces de la Direction : la mention du rôle, seule, puis l'encadré
-const salon = () => !app.isPackaged && process.env.STUDIO_TEST_ANNONCES || SALON;
+// Direction : annonces (la mention du rôle, seule, puis l'encadré) et liens (l'encadré)
+const salon = n => Object.hasOwn(SALONS, n) ? !app.isPackaged && process.env['STUDIO_TEST_' + n.toUpperCase()] || SALONS[n] : '';
 const etat = r => r.ok ? 'ok' : r.status === 400 ? 'format' : r.status === 413 ? 'lourd' : r.status === 429 ? 'limite' : r.status === 404 || r.status === 401 ? 'lien' : 'discord';
-async function annonce(kind, x) {
-  const url = salon(); if (!url) return 'absent'; const txt = (v, n) => String(v || '').slice(0, n);
-  const body = kind === 'mention' ? /^\d{15,21}$/.test(x) && {content: `<@&${x}>`, allowed_mentions: {parse: [], roles: [x]}}
+async function annonce(n, kind, x) {
+  const url = salon(n); if (!url) return 'absent'; const txt = (v, n) => String(v || '').slice(0, n);
+  const body = kind === 'mention' ? n === 'annonces' && /^\d{15,21}$/.test(x) && {content: `<@&${x}>`, allowed_mentions: {parse: [], roles: [x]}}
     : kind === 'embed' && x && {embeds: [{...(x.title && {title: txt(x.title, 256)}), ...(x.description && {description: txt(x.description, 4096)}), color: x.color >>> 0 & 0xffffff, footer: {text: txt(x.footer?.text, 200)}, timestamp: new Date().toISOString()}], allowed_mentions: {parse: []}};
   if (!body) return 'discord';
   try { return etat(await fetch(url + '?wait=true', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal: AbortSignal.timeout(60000)})); } catch { return 'reseau'; }
@@ -95,7 +95,9 @@ const api = {
   },
   hasKey: async () => !!(await getKey()), setKey, ask,
   stop: id => { running.get(id)?.abort(); },
-  hasDiscord: async () => !!hook(), discord, hasAnnonce: async () => !!salon(), annonce,
+  hasDiscord: async () => !!hook(), discord, hasAnnonce: async n => !!salon(n), annonce,
+  liens: () => readJson(dir('liens.json')).then(o => o || null),
+  saveLiens: o => { const t = JSON.stringify(o); if (t.length > 200000) throw new Error('Trop long'); return write(dir('liens.json'), t); },
   theme: m => { if (m === 'light' || m === 'dark') nativeTheme.themeSource = m; },
   link: n => { if (LINKS[n]) return shell.openExternal(LINKS[n]); }
 };
