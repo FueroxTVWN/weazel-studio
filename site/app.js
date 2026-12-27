@@ -54,7 +54,7 @@ function render() {
   const w = fitWidth() * zoom, dpr = Math.min(2, devicePixelRatio || 1), pw = Math.round(Math.min(2480, w * dpr));
   sheet.style.width = w + 'px'; sheet.style.height = w * M.H / M.W + 'px';
   if (cv.width !== pw) { cv.width = pw; cv.height = Math.round(pw * M.H / M.W); }
-  const shown = ghostP ? {...art, p: ghostP, gras: [], brut: true} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Proposer une autre version' : 'Adapter mon texte';
+  const shown = ghostP ? {...art, p: ghostP, gras: [], brut: true} : art; L = M.layout(shown, true); $('b-fit').textContent = !art.raw && lastSrc === (art.src || '').trim() ? 'Autre version' : 'Adapter mon texte';
   M.paint(cv.getContext('2d'), pw / M.W, shown, L, {img, logo, ghost: true});
   const real = M.layout(shown, false), used = real.total, cap = L.cap;
   $('o-z').value = $('r-z').value + ' %'; for (const k of 'bcs') $('o-' + k).value = $('r-' + k).value + ' %';
@@ -437,6 +437,8 @@ $('b-discord').onclick = () => sendDiscord();
 
 /* ---------- IA : uniquement les 3 paragraphes ---------- */
 const nums = t => (t.match(/\d+/g) || []);
+const MOTS = 'un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize vingt trente quarante cinquante soixante cent mille'.split(' '), VAL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 30, 40, 50, 60, 100, 1000];
+const spelled = t => { const w = new Set(t.toLowerCase().match(/[a-zà-ÿ]+/g)); return VAL.filter((v, i) => w.has(MOTS[i]) || v === 1 && w.has('une')).map(String); };      // « quatre » vaut 4
 const words = t => t.trim().split(/\s+/).length;
 // Juge un texte dans la vraie mise en page : la page doit être pleine jusqu'en bas, à une taille proche du modèle, sans chiffre inventé
 function judge(p, ok) {
@@ -504,8 +506,8 @@ async function fit(text) {
   await M.ready; if (ctl) return; const me = ctl = new AbortController(); busy(true); aiSay('Claude lit ton texte…', true); $('ai-msg').scrollIntoView({block: 'nearest'});
   try {
     sample = await sampleReady; if (!sample) throw {code: 'absent'};
-    const N = art.p.length, goal = balance(M.GOAL, M.layout(art, true).base), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)), again = lastSrc === src ? [...art.p] : null;
-    const word = t => M.width(PAGE.typo(t), M.S.body) / words(t) * 1.03, target = t => goal.map(n => Math.round((n - .4) * .96 * M.COL / word(t)));      // mots par paragraphe pour remplir la page
+    const N = art.p.length, goal = balance(M.GOAL, M.layout(art, true).base), ok = nums(src + ' ' + art.title + ' ' + PAGE.dateFr(art.date)).concat(spelled(src)), again = lastSrc === src ? [...art.p] : null;
+    const word = t => M.width(PAGE.typo(t), M.S.body) / words(t) * 1.03, target = t => goal.map(n => Math.round((n - .4) * (N > 1 ? 1.05 : .97) * M.COL / word(t)));      // mots par paragraphe pour remplir la page
     let best = null, last = null;
     // Un seul texte, bien écrit. La mise en page absorbe les petits écarts ; on ne redemande que si c'est vraiment trop court, trop long, ou s'il y a un chiffre inventé
     for (let round = 0; round < 3 && !(best && (best.good || round === 2 && best.fits && best.off < .08)); round++) {
@@ -528,7 +530,7 @@ async function fit(text) {
     }
     if (!best) throw {code: 'invalid_json'};
     best = trim(best, ok); ghostP = null; mark('ia'); const perdu = setP(best.p); art.raw = false; lastSrc = src; sync(); change();
-    const l = M.layout(art, false), out = art.p.join(' '), lost = [...new Set(nums(src))].filter(n => !nums(out).includes(n));
+    const l = M.layout(art, false), out = art.p.join(' '), has = nums(out).concat(spelled(out)), lost = [...new Set(nums(src))].filter(n => !has.includes(String(+n)) && !has.includes(n));
     aiSay((l.over ? `Il reste ${l.over} ligne${l.over > 1 ? 's' : ''} en trop. Relance l’adaptation.` : l.full ? 'C’est prêt, le texte remplit la page.' : 'Ton texte est trop court pour remplir la page. Ajoute quelques détails et relance.') + (best.cut ? ' Une fin de paragraphe a été coupée pour tenir : relis-la.' : '')
       + (best.bad.length ? ` Vérifie ${best.bad.length > 1 ? 'ces chiffres, ils ne viennent' : 'ce chiffre, il ne vient'} pas de ton texte : ${best.bad.slice(0, 6).join(', ')}.` : lost.length ? ` Chiffre${lost.length > 1 ? 's' : ''} non repris : ${lost.slice(0, 6).join(', ')}.` : '') + (perdu ? ' Le texte a changé : remets le gras où tu le souhaites.' : '') + (src.length < M.SHORT ? ' Ton texte était court, l’IA l’a étoffé : relis-le bien.' : ''));
   } catch (e) { ghostP = null; draw(); aiSay(e.code === 'cancelled' ? '' : e.code === 'absent' ? 'L’IA n’est pas disponible ici. Ton texte est réparti sans être ajusté.' : WHY[e.code] || 'Claude n’a pas répondu. Réessaie.'); if (e.code === 'absent' && art.raw) { setP(three(chunks(src))); sync(); change(); } }

@@ -44,13 +44,33 @@ const PAGE = (() => {
   }
   // Remplit la page jusqu'en bas : la taille des lettres et l'interligne varient un peu, au plus près du modèle.
   // r : taille (1 = modèle), f : interligne en plus. Trop court pour remplir proprement : taille normale. Trop long : la plus petite taille.
-  const RMIN = .92, RMAX = 1.32, FMAX = 1.36; let memo = {};
+  // La fin compte aussi : pas de dernière ligne avec un ou deux mots. On joue sur la taille, puis sur la largeur de coupe
+  // d'un paragraphe (m : lignes un peu moins remplies, donc plus de mots sur la dernière).
+  const RMIN = .92, RMAX = 1.32, FMAX = 1.36, CUTS = [1, .985, .97, .955, .94, .925]; let memo = {};
+  // Mesure une fois chaque mot ; ensuite, compter les lignes à une autre taille ne coûte presque rien (tout est proportionnel)
+  function counter(text, mes, tight = 0) {
+    const end = [], bare = [], gaps = []; let sp = 0;
+    for (let k = 0; k < text.length;) {
+      let j = k; while (j < text.length && text[j] !== ' ' && !(text[j] === '-' && j > k && j + 1 < text.length && text[j + 1] !== ' ')) j++; if (j < text.length) j++;
+      bare.push(mes(0, text.slice(0, j).trimEnd().length)); end.push(mes(0, j)); gaps.push(sp); if (text[j - 1] === ' ') sp++; k = j;
+    }
+    return (max, r = 1, first = 0) => { let n = 1, i = 0; for (let j = 0; j < end.length; j++) if (j > i && (bare[j] - (i ? end[i - 1] : 0)) * r > max - (n === 1 ? first : 0) + tight * (gaps[j] - gaps[i])) { n++; i = j; } return {n, fill: (bare[bare.length - 1] - (i ? end[i - 1] : 0)) * r / max}; };
+  }
+  const lone = (fill, want, w) => w * (Math.max(0, want - fill) / want) ** 2;                  // pénalité d'une dernière ligne trop courte
   function stretch(T, room) {
     const id = room + '\n' + T.join('\n'); if (memo.id === id) return memo.z; let best = null, small = false;
+    const C = T.map(t => counter(t, (a, b) => width(t.slice(a, b), S.body)));
     for (let k = Math.round(RMIN * 100); k <= Math.round(RMAX * 100); k++) {
-      const r = k / 100, st = [400, S.body[1] * r, 0], n = T.reduce((s, t) => s + wrap(t, st, COL).length, 0), f = room / (((n - 1) * LH + 2 * GAP) * r); if (f < 1) { if (r === RMIN) small = true; continue; }
-      const cost = 1.5 * (r - 1) ** 2 + (f - 1) ** 2; if (f <= FMAX && (!best || cost < best.cost)) best = {r, f, cost, full: true};
+      const r = k / 100, size = 1.5 * (r - 1) ** 2; if (best && size >= best.cost) continue;
+      const O = C.map((c, i) => { const by = {}; for (const m of CUTS) { const q = c(COL * m, r), cost = 3 * (1 - m) ** 2 + (i === 2 ? lone(q.fill * m, .65, .08) : lone(q.fill * m, .4, .04)); if (!by[q.n] || cost < by[q.n].cost) by[q.n] = {n: q.n, m, cost}; } return Object.values(by); });
+      let fits = false;
+      for (const x of O[0]) for (const y of O[1]) for (const z of O[2]) {
+        const f = room / (((x.n + y.n + z.n - 1) * LH + 2 * GAP) * r); if (f < 1) continue; fits = true; if (f > FMAX) continue;
+        const cost = size + (f - 1) ** 2 + x.cost + y.cost + z.cost; if (!best || cost < best.cost) best = {r, f, m: [x.m, y.m, z.m], cost, full: true};
+      }
+      if (!fits && r === RMIN) small = true;
     }
+    if (best) best.f = room / ((T.reduce((s, t, i) => s + wrap(t, [400, S.body[1] * best.r, 0], COL * best.m[i]).length, 0) - 1) * LH + 2 * GAP) / best.r;      // d'après les vraies lignes
     const z = best || {r: small ? RMIN : 1, f: 1, full: false}; memo = {id, z}; return z;
   }
 
@@ -98,7 +118,7 @@ const PAGE = (() => {
       const has = !!T[i]; if (!has && !ghost) return;
       const t = has ? T[i] : GHOST['p' + i];
       if (n++) y += gap;
-      const lines = wrap(t, bst, COL);
+      const lines = wrap(t, bst, COL * (z.m ? z.m[i] : 1));
       if (has) { L.count[i] = lines.length; L.fill[i] = lines[lines.length - 1].w / COL; }
       lines.forEach((l, j) => { l.t = t.slice(l.s, l.e).replace(/ +$/, ''); l.x = X; l.y = y; const sp = l.t.split(' ').length - 1; if (sp && j < lines.length - 1) { l.gap = (JUST - l.w) / sp; l.w = JUST; } l.over = y > MAXB + .5; if (l.over && has) L.over++; y += lh; });
       add('p' + i, lines, bst, has ? C.ink : C.ghost);
@@ -159,5 +179,5 @@ const PAGE = (() => {
   const box = b => { const f = b.lines[0], z = b.lines[b.lines.length - 1], s = b.st[1]; return {x: f.x, y: f.y - s * .9, w: Math.max(...b.lines.map(l => l.w)), h: z.y - f.y + s * 1.15}; };
   const hasFont = () => { m.letterSpacing = '0px'; m.font = '400 100px "Helvetica Neue",monospace'; const a = m.measureText('iiiWWW').width; m.font = '400 100px monospace'; return a !== m.measureText('iiiWWW').width; };
   const ready = hasFont() ? Promise.resolve() : Promise.all(['400', '700'].map(w => document.fonts.load(w + ' 20px "Weazel Sans"', 'Aé'))).catch(() => {});
-  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], NICE: [.93, 1.1], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, width, typo, at, hit, box, hasFont, ed3, dateFr};
+  return {W, H, PH, COL, S, SHORT: 650, GOAL: [5, 6, 5], NICE: [.93, 1.1], ready, set, px, spread, atWith, hitWith, layout, paint, wrap, counter, lone, CUTS, width, typo, at, hit, box, hasFont, ed3, dateFr};
 })();

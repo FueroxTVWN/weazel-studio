@@ -20,14 +20,24 @@ const COMM = (() => {
     if (i < b) out.push([i, b, '']); return out;
   }
   const span = (t, gras, s, a, b) => gras.length ? runs(gras, a, b).reduce((w, [i, j, k]) => w + width(t.slice(i, j), k ? boldSt(s) : bodySt(s)), 0) : width(t.slice(a, b), bodySt(s));
-  function lines(t, s, gras) { const x = t ? width(t[0], letSt(s)) - span(t, gras, s, 0, 1) : 0, l = wrap(t, bodySt(s), COL, x, TIGHT, gras.length ? (a, b) => span(t, gras, s, a, b) : null); if (l.length) l[0].w += x; return l; }   // x : place prise par la grande lettre rouge
-  // Plus grande taille à laquelle le texte tient ; l'interligne prend le jeu qui reste
+  function lines(t, s, gras, cut = 1) { const x = t ? width(t[0], letSt(s)) - span(t, gras, s, 0, 1) : 0, l = wrap(t, bodySt(s), COL * cut, x, TIGHT, gras.length ? (a, b) => span(t, gras, s, a, b) : null); if (l.length) l[0].w += x; return l; }   // x : place prise par la grande lettre rouge
+  // Le texte remplit la zone, écrit le plus gros possible, sans finir sur un ou deux mots ; l'interligne prend le jeu qui reste
+  let memo = {};
   function size(t, gras = []) {
-    let s = BIG, ls, y, cap;
-    for (;; s -= .5) { ls = lines(t, s, gras); y = TOP + CAPH * LET * s; cap = Math.floor((MAXB - y) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
-    if (s < BIG && ls.length < cap) cap = ls.length;
-    const full = ls.length === cap, lh = full && cap > 1 ? Math.min(1.42 * s, (MAXB - y) / (cap - 1)) : 1.2 * s;
-    return {s, ls, y, cap, lh, full};
+    const id = t + '\n' + JSON.stringify(gras); if (memo.id === id) return {...memo.z, ls: memo.z.ls.map(l => ({...l}))};
+    const c = PAGE.counter(t, (a, b) => span(t, gras, 100, a, b), TIGHT), x = t ? (width(t[0], letSt(100)) - span(t, gras, 100, 0, 1)) / 100 : 0; let best = null, big = 0;
+    for (let s = BIG; s >= SMALL && t; s -= .5) for (const m of PAGE.CUTS) {
+      const q = c(COL * m, s / 100, x * s), y = TOP + CAPH * LET * s, lh = (MAXB - y) / (q.n - 1); if (q.n < 2 || lh < 1.2 * s || lh > 1.42 * s) continue; big ||= s;
+      const cost = 1.5 * (1 - s / big) ** 2 + .3 * (lh / s / 1.25 - 1) ** 2 + 3 * (1 - m) ** 2 + PAGE.lone(q.fill * m, .65, .08); if (!best || cost < best.cost) best = {s, m, cost};
+    }
+    const at = s => TOP + CAPH * LET * s, room = s => Math.floor((MAXB - at(s)) / (1.18 * s) + 1e-6) + 1; let z = null;
+    if (best) { const ls = lines(t, best.s, gras, best.m); if (ls.length <= room(best.s)) z = {s: best.s, ls, y: at(best.s), cap: ls.length, lh: (MAXB - at(best.s)) / (ls.length - 1), full: true}; }
+    if (!z) {                                               // trop court ou trop long pour remplir : la plus grande taille qui tient
+      let s = BIG, ls, cap; for (;; s -= .5) { ls = lines(t, s, gras); cap = Math.floor((MAXB - at(s)) / (1.2 * s) + 1e-6) + 1; if (ls.length <= cap || s <= SMALL) break; }
+      if (s < BIG && ls.length < cap) cap = ls.length;
+      const full = ls.length === cap; z = {s, ls, y: at(s), cap, full, lh: full && cap > 1 ? Math.min(1.42 * s, (MAXB - at(s)) / (cap - 1)) : 1.2 * s};
+    }
+    memo = {id, z: {...z, ls: z.ls.map(l => ({...l}))}}; return z;
   }
   const date = iso => (iso || '').split('-').reverse().join('.');
 
